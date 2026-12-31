@@ -7,7 +7,7 @@ Run Chrome and Firefox extensions directly in Safari on macOS.
 
 <div align="center">
 
-<img src="./docs/screenshot-wirt-app.png" width="48%"><img src="./docs/screenshot-wirt-extension.png" width="48%">
+<img src="./.github/docs/screenshot-wirt-app.png" width="48%"><img src="./.github/docs/screenshot-wirt-extension.png" width="48%">
 
 </div>
 
@@ -20,7 +20,7 @@ Run Chrome and Firefox extensions directly in Safari on macOS.
 
 ## Documentation
 
-See [`docs/architecture.md`](docs/architecture.md) for technical architecture and design specifications.
+See [`.github/docs/architecture.md`](.github/docs/architecture.md) for technical architecture and design specifications.
 
 ## Licence
 
