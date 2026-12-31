@@ -24,7 +24,6 @@ const amoMetadataCache = new Map<string, AmoMetadata>();
 const amoPendingFetches = new Map<string, Promise<AmoMetadata | null>>();
 
 let cachedInstalledExtensions: readonly ExtensionDescriptor[] = [];
-let hasFetchedInstalled = false;
 
 export function fetchInstalledExtensions(): Promise<
 	readonly ExtensionDescriptor[]
@@ -34,7 +33,6 @@ export function fetchInstalledExtensions(): Promise<
 	}).then((res) => {
 		if (res.extensions && Array.isArray(res.extensions)) {
 			cachedInstalledExtensions = res.extensions;
-			hasFetchedInstalled = true;
 		}
 		return cachedInstalledExtensions;
 	});
@@ -294,7 +292,7 @@ function findChromeStoreActionButton(extId: string): HTMLElement | null {
 
 function hookChromeWebStore(): void {
 	const match = window.location.pathname.match(
-		/\/detail\/(?:[^\/]+\/)?([a-z0-9]{32})/i,
+		/\/detail\/(?:[^/]+\/)?([a-z0-9]{32})/i,
 	);
 	if (!match || !match[1]) {
 		return;
@@ -350,7 +348,7 @@ function hookChromeWebStore(): void {
 			}
 
 			const currentMatch = window.location.pathname.match(
-				/\/detail\/(?:[^\/]+\/)?([a-z0-9]{32})/i,
+				/\/detail\/(?:[^/]+\/)?([a-z0-9]{32})/i,
 			);
 			const currentExtId =
 				currentMatch && currentMatch[1]
@@ -450,7 +448,7 @@ function hookChromeWebStore(): void {
 }
 
 function hookMozillaAddons(): void {
-	const match = window.location.pathname.match(/\/addon\/([^\/]+)/i);
+	const match = window.location.pathname.match(/\/addon\/([^/]+)/i);
 	if (!match || !match[1]) {
 		return;
 	}
@@ -541,7 +539,7 @@ function hookMozillaAddons(): void {
 			}
 
 			const currentMatch =
-				window.location.pathname.match(/\/addon\/([^\/]+)/i);
+				window.location.pathname.match(/\/addon\/([^/]+)/i);
 			const currentSlug =
 				currentMatch && currentMatch[1]
 					? decodeURIComponent(currentMatch[1]).toLowerCase()

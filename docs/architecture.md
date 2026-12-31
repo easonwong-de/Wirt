@@ -94,7 +94,7 @@ flowchart LR
 
     subgraph RuntimeSub["Background Runtime (WKWebView)"]
         direction TB
-        Shim["Shim<br/>(chrome-shim.js)"]
+        Shim["Shim<br/>(chromeShim.js)"]
         Script["Background Script<br/>(background.js)"]
     end
 
@@ -105,7 +105,7 @@ flowchart LR
 
 1. **Origin:** Custom scheme `ext-bg://<id>/` loads local files securely.
 2. **CORS:** `webSecurityEnabled: false` allows cross-origin fetch.
-3. **Shim:** `chrome-shim.js` injects `chrome.*` and `browser.*` APIs.
+3. **Shim:** `chromeShim.js` injects `chrome.*` and `browser.*` APIs.
 4. **Modules:** Renders `<script type="module">` for module workers.
 5. **Bridge:** `hostBridge.postMessage()` sends calls to Swift; Swift invokes `__wirtBridgeCallback()` to resolve Promises.
 

@@ -1,4 +1,5 @@
 import { join } from "node:path";
+
 import { defineConfig } from "wxt";
 
 const { TARGET_BUILD_DIR, UNLOCALIZED_RESOURCES_FOLDER_PATH } = process.env;
@@ -19,7 +20,7 @@ export default defineConfig({
 		name: "__MSG_extName__",
 		description: "__MSG_extDescription__",
 		version: "0.1.0",
-		author: "Wirt (Debug)" as any,
+		author: { email: "dev@wirt.dev" },
 		homepage_url: "https://github.com/easonwong-de/wirt",
 		default_locale: "en",
 		permissions: [
@@ -33,14 +34,8 @@ export default defineConfig({
 			"scripting",
 		],
 		host_permissions: ["<all_urls>"],
-		browser_specific_settings: {
-			gecko: {
-				id: "test-extension@wirt.dev",
-			},
-		},
-		side_panel: {
-			default_path: "sidepanel.html",
-		},
+		browser_specific_settings: { gecko: { id: "test-extension@wirt.dev" } },
+		side_panel: { default_path: "sidepanel.html" },
 		sidebar_action: {
 			default_panel: "sidepanel.html",
 			default_title: "Wirt Test Sidebar",

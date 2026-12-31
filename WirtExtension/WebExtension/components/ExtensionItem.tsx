@@ -1,6 +1,8 @@
 import React from "react";
+
 import { Icon } from "@/components/Icon";
 import type { ExtensionDescriptor } from "@/types/extension";
+
 import styles from "./ExtensionItem.module.css";
 
 export interface ExtensionItemProps {

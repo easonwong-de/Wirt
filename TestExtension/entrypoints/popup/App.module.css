@@ -1,0 +1,73 @@
+.counterShell {
+	padding: 16px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 12px;
+	text-align: center;
+}
+
+.counterOriginBadge {
+	font-size: 11px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	color: light-dark(#6e6e73, #98989d);
+}
+
+.counterDisplay {
+	font-size: 54px;
+	font-weight: 700;
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+	margin: 4px 0;
+	transition: color 0.15s ease;
+}
+
+.positive {
+	color: #30d158;
+}
+
+.negative {
+	color: #ff453a;
+}
+
+.zero {
+	color: #0a84ff;
+}
+
+.counterMeta {
+	font-size: 11px;
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	color: light-dark(#86868b, #8e8e93);
+}
+
+.buttonRow {
+	display: flex;
+	gap: 8px;
+	width: 100%;
+	justify-content: center;
+}
+
+.btn {
+	flex: 1;
+	padding: 8px 12px;
+	border-radius: 8px;
+	border: 1px solid light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.16));
+	background: light-dark(#ffffff, #2c2c2e);
+	color: inherit;
+	font-size: 14px;
+	font-weight: 600;
+	cursor: default;
+	transition: background 0.1s ease;
+}
+
+.btn:hover {
+	background: light-dark(#f2f2f7, #3a3a3c);
+}
+
+.btnSecondary {
+	font-size: 11px;
+	font-weight: 500;
+	padding: 6px 10px;
+}

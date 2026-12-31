@@ -28,10 +28,7 @@ export type CounterMessage =
 	  }
 	| { readonly type: "OPEN_OPTIONS_PAGE" }
 	| { readonly type: "QUERY_TABS" }
-	| {
-			readonly type: "PORT_STREAM_UPDATE";
-			readonly delta: number;
-	  };
+	| { readonly type: "PORT_STREAM_UPDATE"; readonly delta: number };
 
 export interface CounterResponse {
 	readonly status: "ok" | "error";

@@ -8,7 +8,7 @@ Ensure the following tools are installed:
 
 - **macOS:** macOS 14.0 or later
 - **Xcode:** Xcode 15.0 or later
-- **Bun:** [Bun](https://bun.sh/) 1.1 or later
+- **Bun:** [Bun](https://bun.sh/) 1.5 or later
 - **Safari:** Safari with developer settings enabled
 - **swift-format:** [swift-format](https://github.com/swiftlang/swift-format) (`brew install swift-format`)
 

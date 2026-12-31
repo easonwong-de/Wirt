@@ -1,5 +1,7 @@
 import React from "react";
+
 import { Icon } from "@/components/Icon";
+
 import styles from "./DisconnectedView.module.css";
 
 export interface DisconnectedViewProps {

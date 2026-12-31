@@ -1,7 +1,22 @@
 [fmt]
 useTabs = true
 tabWidth = 4
+printWidth = 80
+objectWrap = "collapse"
+endOfLine = "lf"
+sortImports = true
+sortPackageJson = true
+jsdoc = true
 
 [[fmt.overrides]]
 files = ["*.yml", "*.yaml"]
-options = { useTabs = false, tabWidth = 2 }
+options = { useTabs = false, tabWidth = 2, proseWrap = "always" }
+
+[lint]
+typeAware = true
+ignorePatterns = ["**/node_modules/**", "**/.wxt/**", "**/.output/**"]
+
+[lint.rules]
+"@typescript-eslint/no-explicit-any" = "error"
+"react/jsx-no-undef" = "off"
+"no-undef" = "off"

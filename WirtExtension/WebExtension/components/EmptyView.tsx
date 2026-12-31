@@ -1,5 +1,7 @@
 import React from "react";
+
 import { Icon } from "@/components/Icon";
+
 import styles from "./EmptyView.module.css";
 
 export const EmptyView: React.FC = () => {

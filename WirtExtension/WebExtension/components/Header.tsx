@@ -1,5 +1,7 @@
 import React from "react";
+
 import { Icon } from "@/components/Icon";
+
 import styles from "./Header.module.css";
 
 export interface HeaderProps {

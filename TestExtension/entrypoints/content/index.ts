@@ -58,37 +58,39 @@ async function mountOverlay(): Promise<void> {
 	const decBtn = document.createElement("button");
 	decBtn.className = "wirt-overlay-btn";
 	decBtn.textContent = "-1";
-	decBtn.addEventListener("click", async () => {
-		const res = await sendCounterMessage({
+	decBtn.addEventListener("click", () => {
+		void sendCounterMessage({
 			type: "INCREMENT_COUNT",
 			delta: -1,
 			source: "content",
+		}).then((res) => {
+			if (res.status === "ok" && typeof res.count === "number") {
+				updateOverlayUI({
+					count: res.count,
+					lastModifiedBy: "content",
+					lastModifiedAt: new Date().toISOString(),
+				});
+			}
 		});
-		if (res.status === "ok" && typeof res.count === "number") {
-			updateOverlayUI({
-				count: res.count,
-				lastModifiedBy: "content",
-				lastModifiedAt: new Date().toISOString(),
-			});
-		}
 	});
 
 	const incBtn = document.createElement("button");
 	incBtn.className = "wirt-overlay-btn";
 	incBtn.textContent = "+1";
-	incBtn.addEventListener("click", async () => {
-		const res = await sendCounterMessage({
+	incBtn.addEventListener("click", () => {
+		void sendCounterMessage({
 			type: "INCREMENT_COUNT",
 			delta: 1,
 			source: "content",
+		}).then((res) => {
+			if (res.status === "ok" && typeof res.count === "number") {
+				updateOverlayUI({
+					count: res.count,
+					lastModifiedBy: "content",
+					lastModifiedAt: new Date().toISOString(),
+				});
+			}
 		});
-		if (res.status === "ok" && typeof res.count === "number") {
-			updateOverlayUI({
-				count: res.count,
-				lastModifiedBy: "content",
-				lastModifiedAt: new Date().toISOString(),
-			});
-		}
 	});
 
 	msgControls.appendChild(decBtn);

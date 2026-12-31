@@ -84,7 +84,9 @@
 				level,
 				message: serialized,
 			});
-		} catch {}
+		} catch {
+			return;
+		}
 	}
 
 	console.log = (...args) => {
@@ -182,9 +184,7 @@
 			},
 			disconnect() {
 				activePorts.delete(portId);
-				callHostBridge("runtime.portDisconnect", {
-					portId,
-				});
+				callHostBridge("runtime.portDisconnect", { portId });
 			},
 		};
 	}
@@ -358,9 +358,7 @@
 		},
 		action: {
 			setBadgeText: (details) => {
-				callHostBridge("action.setBadgeText", {
-					text: details.text,
-				});
+				callHostBridge("action.setBadgeText", { text: details.text });
 			},
 			setBadgeBackgroundColor: (details) => {
 				callHostBridge("action.setBadgeBackgroundColor", {

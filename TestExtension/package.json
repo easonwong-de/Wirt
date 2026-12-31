@@ -1,8 +1,8 @@
 {
 	"name": "wirt-test-extension",
-	"description": "Preloaded WXT test web extension for Wirt debug builds",
-	"private": true,
 	"version": "0.1.0",
+	"private": true,
+	"description": "Preloaded WXT test web extension for Wirt debug builds",
 	"type": "module",
 	"scripts": {
 		"build": "wxt build -b chrome --mv3",
@@ -20,5 +20,8 @@
 		"typescript": "^7.0.2",
 		"web-ext": "^10.9.0",
 		"wxt": "^0.21.5"
+	},
+	"engines": {
+		"bun": ">=1.5.0"
 	}
 }

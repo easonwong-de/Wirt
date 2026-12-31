@@ -12,13 +12,15 @@ export const INITIAL_STATE: CounterState = {
 
 export async function getStoredState(): Promise<CounterState> {
 	try {
-		const result = (await browser.storage.local.get("counterState")) as {
+		const result = await browser.storage.local.get<{
 			readonly counterState?: CounterState;
-		};
+		}>("counterState");
 		if (result && result.counterState) {
 			return result.counterState;
 		}
-	} catch {}
+	} catch (err) {
+		void err;
+	}
 	return INITIAL_STATE;
 }
 
@@ -34,7 +36,9 @@ export async function setStoredState(
 	await browser.storage.local.set({ counterState: nextState });
 	try {
 		await browser.storage.sync.set({ count });
-	} catch {}
+	} catch (err) {
+		void err;
+	}
 	return nextState;
 }
 
@@ -42,8 +46,10 @@ export async function sendCounterMessage(
 	message: CounterMessage,
 ): Promise<CounterResponse> {
 	try {
-		const res = (await browser.runtime.sendMessage(message)) as
-			CounterResponse | undefined;
+		const res = await browser.runtime.sendMessage<
+			CounterMessage,
+			CounterResponse | undefined
+		>(message);
 		return res ?? { status: "ok" };
 	} catch (err) {
 		const msg = err instanceof Error ? err.message : String(err);

@@ -119,7 +119,7 @@ struct OptionsWebViewRepresentable: NSViewRepresentable {
 		let messagesJson = String(data: messagesData, encoding: .utf8) ?? "{}"
 
 		let shimURL = Bundle.main.url(
-			forResource: "chrome-shim", withExtension: "js", subdirectory: "shim")
+			forResource: "chromeShim", withExtension: "js", subdirectory: "shim")
 		if let shimURL = shimURL, let shimCode = try? String(contentsOf: shimURL, encoding: .utf8) {
 			let initScript = """
 				window.__HOST_EXTENSION_ID__ = '\(extensionId)';

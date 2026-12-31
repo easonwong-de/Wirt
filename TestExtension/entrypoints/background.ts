@@ -69,10 +69,7 @@ async function handleMessage(
 		return { status: "ok" };
 	} else if (request.type === "QUERY_TABS") {
 		const tabs = (await browser.tabs?.query?.({})) ?? [];
-		return {
-			status: "ok",
-			tabsCount: tabs.length,
-		};
+		return { status: "ok", tabsCount: tabs.length };
 	}
 
 	return { status: "error", message: "Unknown message type" };

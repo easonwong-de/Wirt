@@ -185,7 +185,7 @@ export function createShim(extensionId: string): ScopedShim {
 						(res as { data?: Record<string, unknown> }).data ?? {},
 				);
 				if (cb) {
-					promise.then(cb);
+					void promise.then(cb);
 				}
 				return promise;
 			},
@@ -194,7 +194,7 @@ export function createShim(extensionId: string): ScopedShim {
 					{ type: "STORAGE_SET", extensionId, area, items },
 				);
 				if (cb) {
-					promise.then(cb);
+					void promise.then(cb);
 				}
 				return promise;
 			},
@@ -209,7 +209,7 @@ export function createShim(extensionId: string): ScopedShim {
 					},
 				);
 				if (cb) {
-					promise.then(cb);
+					void promise.then(cb);
 				}
 				return promise;
 			},
@@ -218,7 +218,7 @@ export function createShim(extensionId: string): ScopedShim {
 					{ type: "STORAGE_CLEAR", extensionId, area },
 				);
 				if (cb) {
-					promise.then(cb);
+					void promise.then(cb);
 				}
 				return promise;
 			},
@@ -265,7 +265,12 @@ export function evaluateScopedScript(
 			"window",
 			"document",
 			`${code}\n//# sourceURL=ext://${extensionId}/${scriptPath ?? "content.js"}`,
-		);
+		) as (
+			chrome: ScopedShim,
+			browser: ScopedShim,
+			window: Window,
+			document: Document,
+		) => void;
 		runner(shim, shim, window, document);
 	} catch (err) {
 		const msg = err instanceof Error ? err.message : String(err);

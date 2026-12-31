@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
+
 import type { CounterState } from "@/types/extension";
 import {
 	getStoredState,
 	INITIAL_STATE,
 	sendCounterMessage,
 } from "@/utils/storage";
+
+import styles from "./App.module.css";
 
 export const App: React.FC = () => {
 	const [state, setState] = useState<CounterState>(INITIAL_STATE);
@@ -68,37 +71,41 @@ export const App: React.FC = () => {
 	};
 
 	const countClass =
-		state.count > 0 ? "positive" : state.count < 0 ? "negative" : "zero";
+		state.count > 0
+			? styles.positive
+			: state.count < 0
+				? styles.negative
+				: styles.zero;
 
 	return (
-		<div className="sidebar-shell">
-			<div className="counter-card">
-				<span className="card-title">Side Panel Counter</span>
-				<div className={`counter-display ${countClass}`}>
+		<div className={styles.sidebarShell}>
+			<div className={styles.counterCard}>
+				<span className={styles.cardTitle}>Side Panel Counter</span>
+				<div className={`${styles.counterDisplay} ${countClass}`}>
 					{state.count}
 				</div>
-				<div className="counter-meta">
+				<div className={styles.counterMeta}>
 					Source: {state.lastModifiedBy}
 				</div>
 
-				<div className="button-row">
+				<div className={styles.buttonRow}>
 					<button
 						type="button"
-						className="btn"
+						className={styles.btn}
 						onClick={() => void handleDelta(-1)}
 					>
 						-1
 					</button>
 					<button
 						type="button"
-						className="btn"
+						className={styles.btn}
 						onClick={() => void handleReset()}
 					>
 						Reset
 					</button>
 					<button
 						type="button"
-						className="btn"
+						className={styles.btn}
 						onClick={() => void handleDelta(1)}
 					>
 						+1

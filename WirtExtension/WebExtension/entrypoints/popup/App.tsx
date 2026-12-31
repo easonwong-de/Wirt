@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+
 import { DisconnectedView } from "@/components/DisconnectedView";
 import { EmptyView } from "@/components/EmptyView";
 import { ExtensionItem } from "@/components/ExtensionItem";
@@ -10,9 +11,36 @@ import type {
 	ExtensionDescriptor,
 	NativeInstalledExtensionsReply,
 } from "@/types/extension";
+
 import styles from "./App.module.css";
 
 type ConnectionState = "loading" | "connected" | "disconnected";
+
+interface PopupBridgeRequest {
+	readonly type: "WIRT_POPUP_BRIDGE_REQUEST";
+	readonly api: string;
+	readonly extensionId?: string;
+	readonly requestId: string;
+	readonly payload?: unknown;
+	readonly keys?: unknown;
+	readonly items?: Record<string, unknown>;
+	readonly portId?: string;
+	readonly name?: string;
+	readonly message?: unknown;
+}
+
+function isPopupBridgeRequest(data: unknown): data is PopupBridgeRequest {
+	return (
+		typeof data === "object" &&
+		data !== null &&
+		"type" in data &&
+		data.type === "WIRT_POPUP_BRIDGE_REQUEST" &&
+		"api" in data &&
+		typeof data.api === "string" &&
+		"requestId" in data &&
+		typeof data.requestId === "string"
+	);
+}
 
 export const App: React.FC = () => {
 	const [connectionState, setConnectionState] =
@@ -28,9 +56,10 @@ export const App: React.FC = () => {
 
 	const loadExtensions = useCallback(async () => {
 		try {
-			const response = (await browser.runtime.sendMessage({
-				type: "GET_INSTALLED_EXTENSIONS",
-			})) as NativeInstalledExtensionsReply | undefined;
+			const response = await browser.runtime.sendMessage<
+				{ readonly type: "GET_INSTALLED_EXTENSIONS" },
+				NativeInstalledExtensionsReply | undefined
+			>({ type: "GET_INSTALLED_EXTENSIONS" });
 
 			if (!response || response.error) {
 				setConnectionState("disconnected");
@@ -62,9 +91,8 @@ export const App: React.FC = () => {
 	}, [loadExtensions]);
 
 	useEffect(() => {
-		const handleMessage = async (event: MessageEvent) => {
-			const data = event.data;
-			if (!data || data.type !== "WIRT_POPUP_BRIDGE_REQUEST") return;
+		const handleMessage = async (event: MessageEvent<unknown>) => {
+			if (!isPopupBridgeRequest(event.data)) return;
 
 			const sourceWindow = event.source as Window | null;
 			if (!sourceWindow) return;
@@ -79,7 +107,7 @@ export const App: React.FC = () => {
 				portId,
 				name,
 				message,
-			} = data;
+			} = event.data;
 
 			const reply = (result: unknown, error?: string) => {
 				sourceWindow.postMessage(
@@ -95,18 +123,21 @@ export const App: React.FC = () => {
 
 			try {
 				if (api === "runtime.sendMessage") {
-					const res = await browser.runtime.sendMessage({
+					const res: unknown = await browser.runtime.sendMessage({
 						type: "RUNTIME_SEND_MESSAGE",
 						extensionId,
 						payload,
 					});
 					reply(res);
 				} else if (api === "storage.get") {
-					const res = (await browser.runtime.sendMessage({
-						type: "STORAGE_GET",
-						extensionId,
-						keys,
-					})) as { readonly result?: unknown } | undefined;
+					const res = await browser.runtime.sendMessage<
+						{
+							readonly type: "STORAGE_GET";
+							readonly extensionId?: string;
+							readonly keys?: unknown;
+						},
+						{ readonly result?: unknown } | undefined
+					>({ type: "STORAGE_GET", extensionId, keys });
 					reply(res?.result ?? {});
 				} else if (api === "storage.set") {
 					await browser.runtime.sendMessage({
@@ -165,9 +196,13 @@ export const App: React.FC = () => {
 			}
 		};
 
-		window.addEventListener("message", handleMessage);
+		const onMessage = (event: MessageEvent<unknown>): void => {
+			void handleMessage(event);
+		};
+
+		window.addEventListener("message", onMessage);
 		return () => {
-			window.removeEventListener("message", handleMessage);
+			window.removeEventListener("message", onMessage);
 		};
 	}, []);
 
@@ -186,13 +221,19 @@ export const App: React.FC = () => {
 				setPopupUrl("");
 				setPopupHtml("");
 				try {
-					const res = (await browser.runtime.sendMessage({
+					const res = await browser.runtime.sendMessage<
+						{
+							readonly type: "GET_POPUP_RESOURCES";
+							readonly extensionId: string;
+							readonly popupPath?: string;
+						},
+						| { readonly url?: string; readonly html?: string }
+						| undefined
+					>({
 						type: "GET_POPUP_RESOURCES",
 						extensionId: ext.id,
 						popupPath: ext.popupPath,
-					})) as
-						| { readonly url?: string; readonly html?: string }
-						| undefined;
+					});
 					if (res?.url) {
 						setPopupUrl(res.url);
 					} else {

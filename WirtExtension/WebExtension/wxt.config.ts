@@ -1,4 +1,5 @@
 import { join } from "node:path";
+
 import { defineConfig } from "wxt";
 
 const { TARGET_BUILD_DIR, UNLOCALIZED_RESOURCES_FOLDER_PATH, CONFIGURATION } =

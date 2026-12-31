@@ -129,10 +129,10 @@ function sendNativeEnvelope<T extends NativeGenericReply>(
 						logError(
 							"Native messaging error for",
 							envelope.type,
-							err.message || String(err),
+							err.message ?? "Unknown error",
 						);
 						const fallback: NativeGenericReply = {
-							error: err.message || String(err),
+							error: err.message ?? "Unknown error",
 						};
 						resolve(fallback as T);
 					} else {

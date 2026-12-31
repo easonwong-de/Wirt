@@ -159,10 +159,10 @@ public final class ExtensionServer: @unchecked Sendable {
 		var filePath = ""
 
 		if segments.count >= 3, segments[0] == sessionToken, segments[1] == "__wirt__",
-			segments[2] == "chrome-shim.js"
+			segments[2] == "chromeShim.js"
 		{
 			let shimURL = Bundle.main.url(
-				forResource: "chrome-shim", withExtension: "js", subdirectory: "shim")
+				forResource: "chromeShim", withExtension: "js", subdirectory: "shim")
 			if let shimURL = shimURL, let data = try? Data(contentsOf: shimURL) {
 				sendResponse(
 					connection: connection, status: "200 OK",
@@ -232,7 +232,7 @@ public final class ExtensionServer: @unchecked Sendable {
 				window.__HOST_EXTENSION_ID__ = '\(extId)';
 				window.__HOST_I18N_MESSAGES__ = \(messagesJson);
 				</script>
-				<script src="/\(sessionToken)/__wirt__/chrome-shim.js"></script>
+				<script src="/\(sessionToken)/__wirt__/chromeShim.js"></script>
 				"""
 
 			if content.contains("<head>") {
