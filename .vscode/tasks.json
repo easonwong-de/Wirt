@@ -1,6 +1,12 @@
 {
 	"tasks": [
 		{
+			"command": "bash scripts/cleanup.sh",
+			"label": "Clean (Debug)",
+			"problemMatcher": [],
+			"type": "shell"
+		},
+		{
 			"command": "bash scripts/format.sh",
 			"label": "Format Code",
 			"problemMatcher": [],
@@ -18,12 +24,6 @@
 			"group": "build",
 			"label": "Build (Release)",
 			"problemMatcher": ["$xcode"],
-			"type": "shell"
-		},
-		{
-			"command": "bash scripts/cleanup.sh",
-			"label": "Cleanup",
-			"problemMatcher": [],
 			"type": "shell"
 		}
 	],
