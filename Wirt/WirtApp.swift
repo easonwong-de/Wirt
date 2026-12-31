@@ -31,7 +31,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
 	func applicationDidFinishLaunching(_ notification: Notification) {
 		cleanStaleExtensions()
-		registerLaunchAgent()
 
 		if CommandLine.arguments.contains(Self.backgroundArgument) {
 			NSApp.setActivationPolicy(.accessory)
@@ -41,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 			return
 		}
 
+		registerLaunchAgent()
 		ensureAgentRunningAndHandOff()
 	}
 
@@ -56,11 +56,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 	}
 
 	private func registerLaunchAgent() {
-		let agent = SMAppService.agent(plistName: Self.agentPlistName)
-		if agent.status == .enabled || agent.status == .requiresApproval {
-			try? agent.unregister()
-		}
-
 		guard let executablePath = Bundle.main.executablePath else { return }
 
 		let fileManager = FileManager.default
@@ -87,6 +82,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 		}
 
 		if shouldUpdate {
+			let agent = SMAppService.agent(plistName: Self.agentPlistName)
+			if agent.status == .enabled || agent.status == .requiresApproval {
+				try? agent.unregister()
+			}
+
 			try? fileManager.createDirectory(at: launchAgentsDir, withIntermediateDirectories: true)
 			if let data = try? PropertyListSerialization.data(
 				fromPropertyList: plistDict, format: .xml, options: 0)
@@ -106,6 +106,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 			bootstrapProcess.arguments = ["bootstrap", "gui/\(uid)", plistURL.path]
 			try? bootstrapProcess.run()
 			bootstrapProcess.waitUntilExit()
+		} else if !isAgentLoaded() {
+			let uid = String(getuid())
+			let bootstrapProcess = Process()
+			bootstrapProcess.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+			bootstrapProcess.arguments = ["bootstrap", "gui/\(uid)", plistURL.path]
+			try? bootstrapProcess.run()
+			bootstrapProcess.waitUntilExit()
+		}
+	}
+
+	private func isAgentLoaded() -> Bool {
+		let uid = String(getuid())
+		let process = Process()
+		process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+		process.arguments = ["print", "gui/\(uid)/\(Self.agentLabel)"]
+		process.standardOutput = Pipe()
+		process.standardError = Pipe()
+		do {
+			try process.run()
+			process.waitUntilExit()
+			return process.terminationStatus == 0
+		} catch {
+			return false
 		}
 	}
 
