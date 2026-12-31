@@ -94,7 +94,7 @@
 		FRE100070000000000000000 /* de.easonwong.Wirt.agent.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = LaunchAgents/de.easonwong.Wirt.agent.plist; sourceTree = "<group>"; };
 		FRE100090000000000000000 /* de.easonwong.Wirt.debug.agent.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = LaunchAgents/de.easonwong.Wirt.debug.agent.plist; sourceTree = "<group>"; };
 		DOC000020000000000000000 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = SOURCE_ROOT; };
-		DOC000030000000000000000 /* CONTRIBUTING.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = CONTRIBUTING.md; sourceTree = SOURCE_ROOT; };
+		DOC000030000000000000000 /* CONTRIBUTING.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = .github/CONTRIBUTING.md; sourceTree = SOURCE_ROOT; };
 		DOC000040000000000000000 /* docs */ = {isa = PBXFileReference; lastKnownFileType = folder; path = docs; sourceTree = SOURCE_ROOT; };
 		WEBEXT000000000000000001 /* WebExtension */ = {isa = PBXFileReference; lastKnownFileType = folder; path = WebExtension; sourceTree = "<group>"; };
 		TESTEXT000000000000000001 /* TestExtension */ = {isa = PBXFileReference; lastKnownFileType = folder; path = TestExtension; sourceTree = SOURCE_ROOT; };

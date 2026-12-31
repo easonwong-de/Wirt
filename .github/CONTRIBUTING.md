@@ -37,25 +37,53 @@ treeView-beta
 
 ## Build Instructions
 
+Xcode triggers Bun and WXT automatically before bundling the companion extension.
+
 ### Xcode
 
-Xcode triggers Bun and WXT automatically before bundling the companion extension:
+Open `Wirt.xcodeproj` and select the `Wirt` scheme:
 
-1. Open `Wirt.xcodeproj` in Xcode.
-2. Select the `Wirt` scheme.
-3. Build and run via **Product > Run** (`Cmd + R`).
+- **Debug build:** **Product > Run** (`Cmd + R`)
+- **Release build:** **Product > Archive**
+- **Format (Swift only):** **Editor > Structure > Format File with 'swift-format'** (`Ctrl + Shift + I`)
+- **Clean up (Xcode only):** **Product > Clean Build Folder…** (`Shift + Cmd + K`)
+
+### VS Code
+
+Open the repository folder and select **Terminal > Run Task…**:
+
+- **Debug build:** **Build (Debug)** (`Cmd + Shift + B`)
+- **Release build:** **Build (Release)**
+- **Format:** **Format Code**
+- **Clean up:** **Cleanup**
 
 ### CLI
 
-To build the complete macOS application and bundled extension from the terminal:
+Run from the repository root:
 
-```bash
-# Debug build
-xcodebuild -project Wirt.xcodeproj -scheme Wirt -configuration Debug build
+- **Debug build:**
 
-# Release build
-xcodebuild -project Wirt.xcodeproj -scheme Wirt -configuration Release build
-```
+  ```bash
+  xcodebuild -project Wirt.xcodeproj -scheme Wirt -configuration Debug build
+  ```
+
+- **Release build:**
+
+  ```bash
+  xcodebuild -project Wirt.xcodeproj -scheme Wirt -configuration Release build
+  ```
+
+- **Format:**
+
+  ```bash
+  bash scripts/format.sh
+  ```
+
+- **Clean up:**
+
+  ```bash
+  bash scripts/cleanup.sh
+  ```
 
 ## Local Testing in Safari
 
