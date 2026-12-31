@@ -75,6 +75,12 @@ export interface NativePopupResourcesReply {
 	readonly error?: string;
 }
 
+export interface StorageChangeEvent {
+	readonly revision: number;
+	readonly areaName: string;
+	readonly changes: Record<string, { readonly oldValue?: unknown; readonly newValue?: unknown }>;
+}
+
 export interface NativeGenericReply {
 	readonly status?: string;
 	readonly error?: string;
@@ -85,6 +91,8 @@ export interface NativeGenericReply {
 	readonly message?: string;
 	readonly data?: Record<string, unknown>;
 	readonly html?: string;
+	readonly revision?: number;
+	readonly events?: readonly StorageChangeEvent[];
 }
 
 export type NativeResponse =
@@ -156,6 +164,11 @@ export type RuntimeMessage =
 			readonly type: "STORAGE_CLEAR";
 			readonly extensionId: string;
 			readonly area?: "local" | "sync";
+	  }
+	| {
+			readonly type: "STORAGE_GET_CHANGES";
+			readonly extensionId: string;
+			readonly sinceRevision?: number;
 	  }
 	| {
 			readonly type: "GET_POPUP_RESOURCES";

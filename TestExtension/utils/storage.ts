@@ -10,18 +10,27 @@ export const INITIAL_STATE: CounterState = {
 	lastModifiedAt: new Date().toISOString(),
 };
 
-export async function getStoredState(): Promise<CounterState> {
+export async function readStoredState(): Promise<CounterState | null> {
 	try {
 		const result = await browser.storage.local.get<{
 			readonly counterState?: CounterState;
 		}>("counterState");
-		if (result && result.counterState) {
-			return result.counterState;
+		const state = result?.counterState;
+		if (state && typeof state.count === "number") {
+			return state;
 		}
 	} catch (err) {
 		void err;
 	}
-	return INITIAL_STATE;
+	return null;
+}
+
+export async function getStoredState(): Promise<CounterState> {
+	return (await readStoredState()) ?? INITIAL_STATE;
+}
+
+export function formatCounterMeta(state: CounterState): string {
+	return `${state.lastModifiedBy}\n${new Date(state.lastModifiedAt).toLocaleTimeString()}`;
 }
 
 export async function setStoredState(

@@ -1,24 +1,37 @@
 import "./style.css";
 import type { CounterState } from "@/types/extension";
-import { getStoredState, sendCounterMessage } from "@/utils/storage";
+import {
+	formatCounterMeta,
+	INITIAL_STATE,
+	readStoredState,
+	sendCounterMessage,
+} from "@/utils/storage";
 
 const OVERLAY_ID = "wirt-test-overlay";
 
-function updateOverlayUI(state: CounterState): void {
-	const numEl = document.getElementById("wirt-overlay-number-value");
-	const metaEl = document.getElementById("wirt-overlay-meta-value");
-	if (numEl) {
-		numEl.textContent = String(state.count);
-		if (state.count > 0) {
-			numEl.style.color = "#30d158";
-		} else if (state.count < 0) {
-			numEl.style.color = "#ff453a";
-		} else {
-			numEl.style.color = "#0a84ff";
-		}
+function updateOverlayUI(
+	storageState: CounterState | null,
+	cacheState: CounterState,
+): void {
+	const storageEl = document.getElementById("wirt-overlay-storage-value");
+	const storageMetaEl = document.getElementById("wirt-overlay-storage-meta");
+	const cacheEl = document.getElementById("wirt-overlay-cache-value");
+	const storageCount = storageState ? storageState.count : null;
+	const isMismatch =
+		storageCount !== null && storageCount !== cacheState.count;
+	if (storageEl) {
+		storageEl.textContent = storageCount === null ? "?" : String(storageCount);
+		storageEl.classList.toggle("is-unknown", storageCount === null);
+		storageEl.classList.toggle("is-mismatch", isMismatch);
 	}
-	if (metaEl) {
-		metaEl.textContent = `from: ${state.lastModifiedBy}`;
+	if (storageMetaEl) {
+		storageMetaEl.textContent = storageState
+			? formatCounterMeta(storageState)
+			: "—";
+	}
+	if (cacheEl) {
+		cacheEl.textContent = String(cacheState.count);
+		cacheEl.classList.toggle("is-mismatch", isMismatch);
 	}
 }
 
@@ -27,134 +40,128 @@ async function mountOverlay(): Promise<void> {
 		return;
 	}
 
+	let storageState: CounterState | null = null;
+	let cacheState: CounterState = INITIAL_STATE;
+
 	const container = document.createElement("div");
 	container.id = OVERLAY_ID;
 
-	const title = document.createElement("div");
-	title.className = "wirt-overlay-title";
-	title.textContent = "Wirt Test Overlay";
+	const numbersRow = document.createElement("div");
+	numbersRow.className = "wirt-overlay-numbers";
 
-	const numberEl = document.createElement("div");
-	numberEl.id = "wirt-overlay-number-value";
-	numberEl.className = "wirt-overlay-number";
-	numberEl.textContent = "0";
+	const storageCol = document.createElement("div");
+	storageCol.className = "wirt-overlay-column";
+	const storageLabel = document.createElement("span");
+	storageLabel.className = "wirt-overlay-label";
+	storageLabel.textContent = "storage";
+	const storageValue = document.createElement("span");
+	storageValue.id = "wirt-overlay-storage-value";
+	storageValue.className = "wirt-overlay-number is-unknown";
+	storageValue.textContent = "?";
+	const storageMeta = document.createElement("span");
+	storageMeta.id = "wirt-overlay-storage-meta";
+	storageMeta.className = "wirt-overlay-meta";
+	storageMeta.textContent = "—";
+	storageCol.appendChild(storageLabel);
+	storageCol.appendChild(storageValue);
+	storageCol.appendChild(storageMeta);
 
-	const metaEl = document.createElement("div");
-	metaEl.id = "wirt-overlay-meta-value";
-	metaEl.className = "wirt-overlay-meta";
-	metaEl.textContent = "from: initial";
+	const divider = document.createElement("span");
+	divider.className = "wirt-overlay-divider";
+	divider.textContent = "|";
 
-	// Section 1: Runtime Messages
-	const msgSection = document.createElement("div");
-	msgSection.className = "wirt-overlay-section";
-
-	const msgLabel = document.createElement("div");
-	msgLabel.className = "wirt-overlay-section-label";
-	msgLabel.textContent = "Runtime Message";
-
-	const msgControls = document.createElement("div");
-	msgControls.className = "wirt-overlay-controls";
-
-	const decBtn = document.createElement("button");
-	decBtn.className = "wirt-overlay-btn";
-	decBtn.textContent = "-1";
-	decBtn.addEventListener("click", () => {
-		void sendCounterMessage({
-			type: "INCREMENT_COUNT",
-			delta: -1,
-			source: "content",
-		}).then((res) => {
-			if (res.status === "ok" && typeof res.count === "number") {
-				updateOverlayUI({
-					count: res.count,
-					lastModifiedBy: "content",
-					lastModifiedAt: new Date().toISOString(),
-				});
-			}
-		});
-	});
-
-	const incBtn = document.createElement("button");
-	incBtn.className = "wirt-overlay-btn";
-	incBtn.textContent = "+1";
-	incBtn.addEventListener("click", () => {
+	const cacheCol = document.createElement("div");
+	cacheCol.className = "wirt-overlay-column";
+	const cacheLabel = document.createElement("span");
+	cacheLabel.className = "wirt-overlay-label";
+	cacheLabel.textContent = "cache";
+	const cacheValue = document.createElement("span");
+	cacheValue.id = "wirt-overlay-cache-value";
+	cacheValue.className = "wirt-overlay-number";
+	cacheValue.textContent = "0";
+	const cacheActions = document.createElement("div");
+	cacheActions.className = "wirt-overlay-cache-actions";
+	const cacheIncBtn = document.createElement("button");
+	cacheIncBtn.type = "button";
+	cacheIncBtn.className = "wirt-overlay-link-btn";
+	cacheIncBtn.textContent = "+1";
+	cacheIncBtn.addEventListener("click", () => {
+		cacheState = {
+			count: cacheState.count + 1,
+			lastModifiedBy: "content",
+			lastModifiedAt: new Date().toISOString(),
+		};
+		updateOverlayUI(storageState, cacheState);
 		void sendCounterMessage({
 			type: "INCREMENT_COUNT",
 			delta: 1,
 			source: "content",
 		}).then((res) => {
 			if (res.status === "ok" && typeof res.count === "number") {
-				updateOverlayUI({
+				cacheState = {
 					count: res.count,
 					lastModifiedBy: "content",
 					lastModifiedAt: new Date().toISOString(),
-				});
+				};
+				updateOverlayUI(storageState, cacheState);
 			}
 		});
 	});
-
-	msgControls.appendChild(decBtn);
-	msgControls.appendChild(incBtn);
-	msgSection.appendChild(msgLabel);
-	msgSection.appendChild(msgControls);
-
-	// Section 2: Port Stream Connection
-	const portSection = document.createElement("div");
-	portSection.className = "wirt-overlay-section";
-
-	const portLabel = document.createElement("div");
-	portLabel.className = "wirt-overlay-section-label";
-	portLabel.textContent = "Port Stream";
-
-	const portControls = document.createElement("div");
-	portControls.className = "wirt-overlay-controls";
-
-	const portDecBtn = document.createElement("button");
-	portDecBtn.className = "wirt-overlay-btn";
-	portDecBtn.textContent = "-1";
-	portDecBtn.addEventListener("click", () => {
-		try {
-			const port = browser.runtime.connect?.({
-				name: "content-counter-stream",
-			});
-			port?.postMessage?.({ type: "PORT_STREAM_UPDATE", delta: -1 });
-			setTimeout(() => port?.disconnect?.(), 50);
-		} catch (err) {
-			console.warn("browser.runtime.connect error:", err);
-		}
-	});
-
-	const portIncBtn = document.createElement("button");
-	portIncBtn.className = "wirt-overlay-btn";
-	portIncBtn.textContent = "+1";
-	portIncBtn.addEventListener("click", () => {
+	const cachePortBtn = document.createElement("button");
+	cachePortBtn.type = "button";
+	cachePortBtn.className = "wirt-overlay-link-btn";
+	cachePortBtn.textContent = "+1 (port)";
+	cachePortBtn.addEventListener("click", () => {
+		cacheState = {
+			count: cacheState.count + 1,
+			lastModifiedBy: "content",
+			lastModifiedAt: new Date().toISOString(),
+		};
+		updateOverlayUI(storageState, cacheState);
 		try {
 			const port = browser.runtime.connect?.({
 				name: "content-counter-stream",
 			});
 			port?.postMessage?.({ type: "PORT_STREAM_UPDATE", delta: 1 });
-			setTimeout(() => port?.disconnect?.(), 50);
+			setTimeout(() => port?.disconnect?.(), 80);
 		} catch (err) {
 			console.warn("browser.runtime.connect error:", err);
 		}
 	});
+	cacheActions.appendChild(cacheIncBtn);
+	cacheActions.appendChild(cachePortBtn);
+	cacheCol.appendChild(cacheLabel);
+	cacheCol.appendChild(cacheValue);
+	cacheCol.appendChild(cacheActions);
 
-	portControls.appendChild(portDecBtn);
-	portControls.appendChild(portIncBtn);
-	portSection.appendChild(portLabel);
-	portSection.appendChild(portControls);
+	numbersRow.appendChild(storageCol);
+	numbersRow.appendChild(divider);
+	numbersRow.appendChild(cacheCol);
 
-	container.appendChild(title);
-	container.appendChild(numberEl);
-	container.appendChild(metaEl);
-	container.appendChild(msgSection);
-	container.appendChild(portSection);
+	container.appendChild(numbersRow);
 
 	(document.body || document.documentElement).appendChild(container);
 
-	// Load initial state via storage API
-	const initial = await getStoredState();
-	updateOverlayUI(initial);
+	const stored = await readStoredState();
+	if (stored) {
+		storageState = stored;
+		cacheState = stored;
+	}
+	updateOverlayUI(storageState, cacheState);
+
+	browser.storage?.onChanged?.addListener((changes) => {
+		if (!("counterState" in changes)) {
+			return;
+		}
+		const next = changes.counterState?.newValue as CounterState | undefined;
+		if (next && typeof next.count === "number") {
+			storageState = next;
+			cacheState = next;
+		} else {
+			storageState = null;
+		}
+		updateOverlayUI(storageState, cacheState);
+	});
 }
 
 export default defineContentScript({
@@ -166,12 +173,5 @@ export default defineContentScript({
 		}
 
 		void mountOverlay();
-
-		// Listen to storage changes across all pages/popups/background
-		browser.storage?.onChanged?.addListener((changes) => {
-			if (changes.counterState?.newValue) {
-				updateOverlayUI(changes.counterState.newValue as CounterState);
-			}
-		});
 	},
 });

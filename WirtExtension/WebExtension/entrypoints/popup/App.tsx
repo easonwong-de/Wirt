@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import { DisconnectedView } from "@/components/DisconnectedView";
 import { EmptyView } from "@/components/EmptyView";
@@ -9,6 +9,7 @@ import { PopupFrame } from "@/components/PopupFrame";
 import type {
 	ActiveTab,
 	ExtensionDescriptor,
+	NativeGenericReply,
 	NativeInstalledExtensionsReply,
 } from "@/types/extension";
 
@@ -53,6 +54,7 @@ export const App: React.FC = () => {
 	const [popupUrl, setPopupUrl] = useState<string>("");
 	const [popupHtml, setPopupHtml] = useState<string>("");
 	const [activeTab, setActiveTab] = useState<ActiveTab | null>(null);
+	const popupIframeRef = useRef<HTMLIFrameElement | null>(null);
 
 	const loadExtensions = useCallback(async () => {
 		try {
@@ -136,9 +138,9 @@ export const App: React.FC = () => {
 							readonly extensionId?: string;
 							readonly keys?: unknown;
 						},
-						{ readonly result?: unknown } | undefined
+						{ readonly data?: unknown } | undefined
 					>({ type: "STORAGE_GET", extensionId, keys });
-					reply(res?.result ?? {});
+					reply(res?.data ?? {});
 				} else if (api === "storage.set") {
 					await browser.runtime.sendMessage({
 						type: "STORAGE_SET",
@@ -205,6 +207,71 @@ export const App: React.FC = () => {
 			window.removeEventListener("message", onMessage);
 		};
 	}, []);
+
+	useEffect(() => {
+		if (!activeExtension) {
+			return;
+		}
+		let cancelled = false;
+		let isPolling = false;
+		let lastRevision: number | undefined = undefined;
+
+		const poll = async () => {
+			if (cancelled || isPolling) {
+				return;
+			}
+			isPolling = true;
+			try {
+				const res = await browser.runtime.sendMessage<
+					{
+						readonly type: "STORAGE_GET_CHANGES";
+						readonly extensionId: string;
+						readonly sinceRevision?: number;
+					},
+					NativeGenericReply | undefined
+				>({
+					type: "STORAGE_GET_CHANGES",
+					extensionId: activeExtension.id,
+					sinceRevision: lastRevision,
+				});
+				if (cancelled || !res) {
+					return;
+				}
+				if (typeof res.revision === "number") {
+					lastRevision = res.revision;
+				}
+				if (Array.isArray(res.events) && res.events.length > 0) {
+					const targetWindow = popupIframeRef.current?.contentWindow;
+					if (targetWindow) {
+						for (const event of res.events) {
+							targetWindow.postMessage(
+								{
+									type: "WIRT_STORAGE_CHANGED",
+									changes: event.changes,
+									areaName: event.areaName || "local",
+								},
+								"*",
+							);
+						}
+					}
+				}
+			} catch {
+				// Ignored
+			} finally {
+				isPolling = false;
+			}
+		};
+
+		void poll();
+		const timer = setInterval(() => {
+			void poll();
+		}, 500);
+
+		return () => {
+			cancelled = true;
+			clearInterval(timer);
+		};
+	}, [activeExtension]);
 
 	const handleOpenHostApp = useCallback(async () => {
 		try {
@@ -277,6 +344,7 @@ export const App: React.FC = () => {
 						actionTooltip={i18n.t("closeTooltip")}
 					/>
 					<PopupFrame
+						iframeRef={popupIframeRef}
 						src={popupUrl || undefined}
 						srcDoc={popupUrl ? undefined : popupHtml}
 						title={activeExtension.name}

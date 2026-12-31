@@ -89,6 +89,11 @@ type NativeEnvelope =
 	  }
 	| { readonly type: "STORAGE_CLEAR"; readonly extensionId: string }
 	| {
+			readonly type: "STORAGE_GET_CHANGES";
+			readonly extensionId: string;
+			readonly sinceRevision?: number;
+	  }
+	| {
 			readonly type: "GET_POPUP_RESOURCES";
 			readonly extensionId: string;
 			readonly popupPath: string;
@@ -381,6 +386,22 @@ export default defineBackground(() => {
 						const message =
 							err instanceof Error ? err.message : String(err);
 						logError("Error in STORAGE_CLEAR:", message);
+						sendResponse({ error: message });
+					});
+				return true;
+			}
+
+			if (request.type === "STORAGE_GET_CHANGES") {
+				sendNativeEnvelope<NativeGenericReply>({
+					type: "STORAGE_GET_CHANGES",
+					extensionId: request.extensionId,
+					sinceRevision: request.sinceRevision,
+				})
+					.then((res) => sendResponse(res))
+					.catch((err: Error | string) => {
+						const message =
+							err instanceof Error ? err.message : String(err);
+						logError("Error in STORAGE_GET_CHANGES:", message);
 						sendResponse({ error: message });
 					});
 				return true;

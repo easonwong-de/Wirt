@@ -32,6 +32,11 @@ export interface RuntimePortShim {
 	readonly disconnect: () => void;
 }
 
+export type StorageChangedListener = (
+	changes: Record<string, { readonly oldValue?: unknown; readonly newValue?: unknown }>,
+	areaName: string,
+) => void;
+
 export interface ScopedShim {
 	readonly runtime: {
 		readonly id: string;
@@ -58,6 +63,11 @@ export interface ScopedShim {
 	readonly storage: {
 		readonly local: StorageAreaShim;
 		readonly sync: StorageAreaShim;
+		readonly onChanged: {
+			readonly addListener: (fn: StorageChangedListener) => void;
+			readonly removeListener: (fn: StorageChangedListener) => void;
+			readonly hasListener: (fn: StorageChangedListener) => boolean;
+		};
 	};
 	readonly i18n?: {
 		readonly getMessage: (
@@ -72,6 +82,61 @@ export interface ScopedShim {
 }
 
 export function createShim(extensionId: string): ScopedShim {
+	const storageListeners = new Set<StorageChangedListener>();
+	let pollTimer: ReturnType<typeof setInterval> | null = null;
+	let lastRevision: number | undefined = undefined;
+	let isPolling = false;
+
+	const pollStorageChanges = async () => {
+		if (isPolling || storageListeners.size === 0) {
+			return;
+		}
+		isPolling = true;
+		try {
+			const res = await safeSendMessage<NativeGenericReply>({
+				type: "STORAGE_GET_CHANGES",
+				extensionId,
+				sinceRevision: lastRevision,
+			});
+			if (typeof res.revision === "number") {
+				lastRevision = res.revision;
+			}
+			if (Array.isArray(res.events) && res.events.length > 0) {
+				for (const event of res.events) {
+					for (const listener of storageListeners) {
+						try {
+							listener(event.changes, event.areaName || "local");
+						} catch (err) {
+							logError(
+								`[Hosted:${extensionId}] storage.onChanged listener error:`,
+								err instanceof Error ? err.message : String(err),
+							);
+						}
+					}
+				}
+			}
+		} finally {
+			isPolling = false;
+		}
+	};
+
+	const startStoragePolling = () => {
+		if (pollTimer !== null) {
+			return;
+		}
+		void pollStorageChanges();
+		pollTimer = setInterval(() => {
+			void pollStorageChanges();
+		}, 500);
+	};
+
+	const stopStoragePolling = () => {
+		if (pollTimer !== null) {
+			clearInterval(pollTimer);
+			pollTimer = null;
+		}
+	};
+
 	return {
 		runtime: {
 			id: extensionId,
@@ -160,6 +225,21 @@ export function createShim(extensionId: string): ScopedShim {
 		storage: {
 			local: makeStorageArea("local"),
 			sync: makeStorageArea("sync"),
+			onChanged: {
+				addListener(fn) {
+					storageListeners.add(fn);
+					startStoragePolling();
+				},
+				removeListener(fn) {
+					storageListeners.delete(fn);
+					if (storageListeners.size === 0) {
+						stopStoragePolling();
+					}
+				},
+				hasListener(fn) {
+					return storageListeners.has(fn);
+				},
+			},
 		},
 		i18n: {
 			getMessage: (_messageName: string) => "",
@@ -258,20 +338,30 @@ export function evaluateScopedScript(
 		`Evaluating script for hosted extension: ${extensionId} (${scriptPath ?? "inline"})`,
 	);
 	const shim = createShim(extensionId);
+	const scopedGlobal = new Proxy(globalThis, {
+		get(target, prop) {
+			if (prop === "chrome" || prop === "browser") {
+				return shim;
+			}
+			return Reflect.get(target, prop, target);
+		},
+	});
 	try {
 		const runner = new Function(
 			"chrome",
 			"browser",
 			"window",
 			"document",
+			"globalThis",
 			`${code}\n//# sourceURL=ext://${extensionId}/${scriptPath ?? "content.js"}`,
 		) as (
 			chrome: ScopedShim,
 			browser: ScopedShim,
 			window: Window,
 			document: Document,
+			scopedGlobal: typeof globalThis,
 		) => void;
-		runner(shim, shim, window, document);
+		runner(shim, shim, window, document, scopedGlobal);
 	} catch (err) {
 		const msg = err instanceof Error ? err.message : String(err);
 		logError(`Error executing script for ${extensionId}:`, msg);

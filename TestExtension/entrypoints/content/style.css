@@ -1,85 +1,133 @@
 #wirt-test-overlay {
 	position: fixed;
-	top: 20px;
-	right: 20px;
+	top: 16px;
+	right: 16px;
 	z-index: 2147483647;
 	font-family:
-		-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
-		system-ui, sans-serif;
-	color: #ffffff;
-	background: rgba(28, 28, 30, 0.94);
-	backdrop-filter: blur(20px);
-	-webkit-backdrop-filter: blur(20px);
-	border: 1px solid rgba(255, 255, 255, 0.18);
-	border-radius: 14px;
-	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
-	padding: 12px 16px;
+		-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+	color: #f5f5f7;
+	background: #1c1c1e;
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	border-radius: 10px;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+	padding: 12px;
 	user-select: none;
 	-webkit-user-select: none;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	gap: 8px;
-	min-width: 170px;
+	min-width: 248px;
 }
 
-.wirt-overlay-title {
-	font-size: 11px;
-	font-weight: 600;
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
-	color: rgba(255, 255, 255, 0.65);
-}
-
-.wirt-overlay-number {
-	font-size: 38px;
-	font-weight: 700;
-	line-height: 1;
-	font-variant-numeric: tabular-nums;
-	color: #0a84ff;
-}
-
-.wirt-overlay-meta {
-	font-size: 10px;
-	color: rgba(255, 255, 255, 0.45);
-	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-
-.wirt-overlay-section {
+.wirt-overlay-numbers {
 	display: flex;
-	flex-direction: column;
-	gap: 4px;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
 	width: 100%;
 }
 
-.wirt-overlay-section-label {
-	font-size: 9px;
+.wirt-overlay-column {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+}
+
+.wirt-overlay-label {
+	font-size: 10px;
+	font-weight: 400;
+	color: #98989d;
+}
+
+.wirt-overlay-number {
+	font-size: 26px;
 	font-weight: 600;
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
-	color: rgba(255, 255, 255, 0.5);
-	text-align: left;
+	line-height: 1.05;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: -0.02em;
+	color: #f5f5f7;
+}
+
+.wirt-overlay-number.is-unknown {
+	color: #636366;
+}
+
+.wirt-overlay-number.is-mismatch {
+	color: #ff9f0a;
+}
+
+.wirt-overlay-divider {
+	font-size: 18px;
+	font-weight: 300;
+	line-height: 1.25;
+	color: #48484a;
+	margin-top: -6px;
+}
+
+.wirt-overlay-meta {
+	font-size: 9px;
+	color: #8e8e93;
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-variant-numeric: tabular-nums;
+	white-space: pre-line;
+	line-height: 1.35;
+	text-align: center;
+}
+
+.wirt-overlay-cache-actions {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	line-height: 1.35;
+}
+
+.wirt-overlay-link-btn {
+	padding: 0;
+	border: none;
+	background: none;
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 9px;
+	line-height: 1.35;
+	color: #8e8e93;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	cursor: pointer;
+}
+
+.wirt-overlay-link-btn:hover {
+	color: #f5f5f7;
 }
 
 .wirt-overlay-controls {
 	display: flex;
 	gap: 6px;
 	width: 100%;
+	padding-top: 2px;
 }
 
 .wirt-overlay-btn {
 	flex: 1;
-	background: rgba(255, 255, 255, 0.12);
-	border: 1px solid rgba(255, 255, 255, 0.15);
+	background: #2c2c2e;
+	border: 1px solid rgba(255, 255, 255, 0.14);
 	border-radius: 6px;
-	color: #ffffff;
-	font-size: 13px;
-	font-weight: 600;
-	padding: 5px 0;
+	color: #f5f5f7;
+	font-family: inherit;
+	font-size: 12px;
+	font-weight: 500;
+	padding: 5px 8px;
 	cursor: default;
 	text-align: center;
+	white-space: nowrap;
 }
 
 .wirt-overlay-btn:hover {
-	background: rgba(255, 255, 255, 0.22);
+	background: #3a3a3c;
+}
+
+.wirt-overlay-btn:active {
+	background: #48484a;
 }

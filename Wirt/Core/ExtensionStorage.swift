@@ -9,6 +9,11 @@ public final class ExtensionStorage: Sendable {
 	private let queue = DispatchQueue(
 		label: "\(HostXPC.serviceName).ExtensionStorage", attributes: .concurrent)
 
+	private var revisions: [String: Int] = [:]
+	private var changeHistory:
+		[String: [(revision: Int, areaName: String, changes: [String: [String: Any]])]] = [:]
+	private let maxChangeHistory = 50
+
 	private init() {
 		let appSupport =
 			FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -64,29 +69,90 @@ public final class ExtensionStorage: Sendable {
 		}
 	}
 
-	public func set(extensionId: String, items: [String: Any]) {
-		queue.async(flags: .barrier) {
+	public func getChanges(extensionId: String, sinceRevision: Int?) -> (
+		revision: Int, events: [[String: Any]]
+	) {
+		queue.sync {
+			let key = extensionId.lowercased()
+			let currentRev = revisions[key] ?? 0
+			guard let since = sinceRevision else {
+				return (currentRev, [])
+			}
+			let history = changeHistory[key] ?? []
+			let events: [[String: Any]] = history
+				.filter { $0.revision > since }
+				.map {
+					[
+						"revision": $0.revision,
+						"areaName": $0.areaName,
+						"changes": $0.changes,
+					]
+				}
+			return (currentRev, events)
+		}
+	}
+
+	private func recordChanges(
+		_ changes: [String: [String: Any]], for extensionId: String, areaName: String = "local"
+	) {
+		guard !changes.isEmpty else { return }
+		let key = extensionId.lowercased()
+		let nextRev = (revisions[key] ?? 0) + 1
+		revisions[key] = nextRev
+		var history = changeHistory[key] ?? []
+		history.append((revision: nextRev, areaName: areaName, changes: changes))
+		if history.count > maxChangeHistory {
+			history.removeFirst(history.count - maxChangeHistory)
+		}
+		changeHistory[key] = history
+	}
+
+	@discardableResult
+	public func set(extensionId: String, items: [String: Any]) -> [String: [String: Any]] {
+		queue.sync(flags: .barrier) {
 			var store = self.loadStore(for: extensionId)
+			var changes: [String: [String: Any]] = [:]
 			for (k, v) in items {
+				var change: [String: Any] = ["newValue": v]
+				if let oldValue = store[k] {
+					change["oldValue"] = oldValue
+				}
+				changes[k] = change
 				store[k] = v
 			}
 			self.persistStore(store, for: extensionId)
+			self.recordChanges(changes, for: extensionId)
+			return changes
 		}
 	}
 
-	public func remove(extensionId: String, keys: [String]) {
-		queue.async(flags: .barrier) {
+	@discardableResult
+	public func remove(extensionId: String, keys: [String]) -> [String: [String: Any]] {
+		queue.sync(flags: .barrier) {
 			var store = self.loadStore(for: extensionId)
+			var changes: [String: [String: Any]] = [:]
 			for k in keys {
-				store.removeValue(forKey: k)
+				if let oldValue = store.removeValue(forKey: k) {
+					changes[k] = ["oldValue": oldValue]
+				}
 			}
 			self.persistStore(store, for: extensionId)
+			self.recordChanges(changes, for: extensionId)
+			return changes
 		}
 	}
 
-	public func clear(extensionId: String) {
-		queue.async(flags: .barrier) {
+	@discardableResult
+	public func clear(extensionId: String) -> [String: [String: Any]] {
+		queue.sync(flags: .barrier) {
+			let oldStore = self.loadStore(for: extensionId)
+			var changes: [String: [String: Any]] = [:]
+			for (k, oldValue) in oldStore {
+				changes[k] = ["oldValue": oldValue]
+			}
 			self.persistStore([:], for: extensionId)
+			self.recordChanges(changes, for: extensionId)
+			return changes
 		}
 	}
 

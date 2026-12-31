@@ -124,19 +124,67 @@ public final class ExtensionListener: NSObject, NSXPCListenerDelegate, HostXPCPr
 		case "STORAGE_SET":
 			let extId = message["extensionId"] as? String ?? ""
 			let items = message["items"] as? [String: Any] ?? [:]
-			ExtensionStorage.shared.set(extensionId: extId, items: items)
+			let changes = ExtensionStorage.shared.set(extensionId: extId, items: items)
+			if !changes.isEmpty,
+				let data = try? JSONSerialization.data(withJSONObject: changes),
+				let json = data as Data?
+			{
+				Task { @MainActor in
+					if let decoded = try? JSONSerialization.jsonObject(with: json)
+						as? [String: [String: Any]]
+					{
+						ExtensionRuntime.shared.dispatchStorageChanged(
+							extensionId: extId, changes: decoded, areaName: "local")
+					}
+				}
+			}
 			reply(["status": "success"])
 
 		case "STORAGE_REMOVE":
 			let extId = message["extensionId"] as? String ?? ""
 			let keys = message["keys"] as? [String] ?? []
-			ExtensionStorage.shared.remove(extensionId: extId, keys: keys)
+			let changes = ExtensionStorage.shared.remove(extensionId: extId, keys: keys)
+			if !changes.isEmpty,
+				let json = try? JSONSerialization.data(withJSONObject: changes)
+			{
+				Task { @MainActor in
+					if let decoded = try? JSONSerialization.jsonObject(with: json)
+						as? [String: [String: Any]]
+					{
+						ExtensionRuntime.shared.dispatchStorageChanged(
+							extensionId: extId, changes: decoded, areaName: "local")
+					}
+				}
+			}
 			reply(["status": "success"])
 
 		case "STORAGE_CLEAR":
 			let extId = message["extensionId"] as? String ?? ""
-			ExtensionStorage.shared.clear(extensionId: extId)
+			let changes = ExtensionStorage.shared.clear(extensionId: extId)
+			if !changes.isEmpty,
+				let json = try? JSONSerialization.data(withJSONObject: changes)
+			{
+				Task { @MainActor in
+					if let decoded = try? JSONSerialization.jsonObject(with: json)
+						as? [String: [String: Any]]
+					{
+						ExtensionRuntime.shared.dispatchStorageChanged(
+							extensionId: extId, changes: decoded, areaName: "local")
+					}
+				}
+			}
 			reply(["status": "success"])
+
+		case "STORAGE_GET_CHANGES":
+			let extId = message["extensionId"] as? String ?? ""
+			let sinceRevision = message["sinceRevision"] as? Int
+			let result = ExtensionStorage.shared.getChanges(
+				extensionId: extId, sinceRevision: sinceRevision)
+			reply([
+				"status": "success",
+				"revision": result.revision,
+				"events": result.events,
+			])
 
 		case "GET_POPUP_RESOURCES":
 			let extId = message["extensionId"] as? String ?? ""

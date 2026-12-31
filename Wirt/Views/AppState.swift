@@ -166,6 +166,7 @@ final class AppState: ObservableObject {
 			selectedExtensionId = ext.id
 			selectedTab = .preference
 		}
+		(NSApp.delegate as? AppDelegate)?.showSettings()
 	}
 
 	func openInFinder(id: String) {

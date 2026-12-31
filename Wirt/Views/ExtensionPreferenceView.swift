@@ -150,6 +150,7 @@ struct OptionsWebViewRepresentable: NSViewRepresentable {
 
 		container.addSubview(webView)
 		holder.webView = webView
+		ExtensionRuntime.shared.registerWebView(webView, for: extensionId)
 		return container
 	}
 

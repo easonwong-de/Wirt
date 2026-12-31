@@ -3,7 +3,11 @@ import type {
 	CounterResponse,
 	CounterState,
 } from "@/types/extension";
-import { getStoredState, setStoredState } from "@/utils/storage";
+import {
+	getStoredState,
+	readStoredState,
+	setStoredState,
+} from "@/utils/storage";
 
 const TAG = "[TestExtension:Background]";
 
@@ -18,10 +22,14 @@ async function updateBadge(count: number): Promise<void> {
 	}
 }
 
+let initPromise: Promise<void> = Promise.resolve();
+
 async function handleMessage(
 	request: CounterMessage,
 ): Promise<CounterResponse> {
 	console.log(TAG, "Message received:", request.type);
+
+	await initPromise;
 
 	if (request.type === "GET_COUNT") {
 		const state = await getStoredState();
@@ -78,8 +86,11 @@ async function handleMessage(
 export default defineBackground(() => {
 	console.info(TAG, "Background runtime initialized for", browser.runtime.id);
 
-	// Synchronize initial badge on boot
-	void getStoredState().then((state) => updateBadge(state.count));
+	initPromise = (async () => {
+		const existing = await readStoredState();
+		const state = existing ?? (await setStoredState(0, "initial"));
+		await updateBadge(state.count);
+	})();
 
 	browser.runtime.onMessage.addListener(
 		(

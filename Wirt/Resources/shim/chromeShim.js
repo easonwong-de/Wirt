@@ -45,7 +45,12 @@
 	if (!hasHostBridge) {
 		window.addEventListener("message", (event) => {
 			const data = event.data;
-			if (!data || data.type !== "WIRT_POPUP_BRIDGE_RESPONSE") return;
+			if (!data) return;
+			if (data.type === "WIRT_STORAGE_CHANGED") {
+				window.__wirtDispatchStorageChanged(data);
+				return;
+			}
+			if (data.type !== "WIRT_POPUP_BRIDGE_RESPONSE") return;
 			const entry = pendingCallbacks.get(data.requestId);
 			if (!entry) return;
 			pendingCallbacks.delete(data.requestId);
@@ -197,6 +202,17 @@
 			entry.reject(new Error(error));
 		} else {
 			entry.resolve(result);
+		}
+	};
+
+	window.__wirtDispatchStorageChanged = (envelope) => {
+		const { changes, areaName } = envelope;
+		for (const listener of shim.storage.onChanged.listeners) {
+			try {
+				listener(changes, areaName || "local");
+			} catch (err) {
+				console.error("[Wirt:Shim] storage.onChanged listener error:", err);
+			}
 		}
 	};
 

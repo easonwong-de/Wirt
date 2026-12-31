@@ -80,8 +80,42 @@ public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessa
 
 	private var backgroundWebViews: [String: WKWebView] = [:]
 	private var backgroundHostViews: [String: WebViewHostView] = [:]
+	private var registeredWebViews: [String: NSHashTable<WKWebView>] = [:]
 	private var pendingReplies: [String: ([String: Any]) -> Void] = [:]
 	public private(set) var consoleLogs: [String: [ConsoleLogEntry]] = [:]
+
+	public func registerWebView(_ webView: WKWebView, for extensionId: String) {
+		let key = extensionId.lowercased()
+		let table = registeredWebViews[key] ?? NSHashTable<WKWebView>.weakObjects()
+		table.add(webView)
+		registeredWebViews[key] = table
+	}
+
+	public func dispatchStorageChanged(
+		extensionId: String,
+		changes: [String: [String: Any]],
+		areaName: String = "local"
+	) {
+		guard !changes.isEmpty else { return }
+		let payload: [String: Any] = [
+			"changes": changes,
+			"areaName": areaName,
+		]
+		guard let data = try? JSONSerialization.data(withJSONObject: payload),
+			let json = String(data: data, encoding: .utf8)
+		else { return }
+		let script =
+			"if (window.__wirtDispatchStorageChanged) { window.__wirtDispatchStorageChanged(\(json)); }"
+
+		if let bgWebView = getBackgroundWebView(for: extensionId) {
+			bgWebView.evaluateJavaScript(script, completionHandler: nil)
+		}
+		if let table = registeredWebViews[extensionId.lowercased()] {
+			for webView in table.allObjects {
+				webView.evaluateJavaScript(script, completionHandler: nil)
+			}
+		}
+	}
 
 	public func getBackgroundWebView(for extensionId: String) -> WKWebView? {
 		return backgroundWebViews[extensionId]
@@ -480,6 +514,7 @@ public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessa
 
 		let extId = dict["extensionId"] as? String ?? ""
 		let requestId = dict["requestId"] as? String ?? ""
+		let callerWebView = message.webView
 
 		switch api {
 		case "runtime.onMessage.reply":
@@ -489,27 +524,48 @@ public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessa
 				reply(payload)
 			}
 
+		case "runtime.sendMessage":
+			let payload = dict["payload"] ?? [:]
+			let source: [String: Any] = [
+				"frameId": 0,
+				"url": callerWebView?.url?.absoluteString ?? "",
+			]
+			dispatchRuntimeMessage(extensionId: extId, source: source, payload: payload) {
+				[weak self, weak callerWebView] result in
+				self?.respondToBridge(
+					to: callerWebView, extensionId: extId, requestId: requestId, result: result,
+					error: nil)
+			}
+
 		case "storage.get":
 			let keys = dict["keys"]
 			let result = ExtensionStorage.shared.get(extensionId: extId, keys: keys)
-			respondToBridge(extensionId: extId, requestId: requestId, result: result, error: nil)
+			respondToBridge(
+				to: callerWebView, extensionId: extId, requestId: requestId, result: result,
+				error: nil)
 
 		case "storage.set":
 			let items = dict["items"] as? [String: Any] ?? [:]
-			ExtensionStorage.shared.set(extensionId: extId, items: items)
+			let changes = ExtensionStorage.shared.set(extensionId: extId, items: items)
+			dispatchStorageChanged(extensionId: extId, changes: changes, areaName: "local")
 			respondToBridge(
-				extensionId: extId, requestId: requestId, result: ["status": "success"], error: nil)
+				to: callerWebView, extensionId: extId, requestId: requestId,
+				result: ["status": "success"], error: nil)
 
 		case "storage.remove":
 			let keys = dict["keys"] as? [String] ?? []
-			ExtensionStorage.shared.remove(extensionId: extId, keys: keys)
+			let changes = ExtensionStorage.shared.remove(extensionId: extId, keys: keys)
+			dispatchStorageChanged(extensionId: extId, changes: changes, areaName: "local")
 			respondToBridge(
-				extensionId: extId, requestId: requestId, result: ["status": "success"], error: nil)
+				to: callerWebView, extensionId: extId, requestId: requestId,
+				result: ["status": "success"], error: nil)
 
 		case "storage.clear":
-			ExtensionStorage.shared.clear(extensionId: extId)
+			let changes = ExtensionStorage.shared.clear(extensionId: extId)
+			dispatchStorageChanged(extensionId: extId, changes: changes, areaName: "local")
 			respondToBridge(
-				extensionId: extId, requestId: requestId, result: ["status": "success"], error: nil)
+				to: callerWebView, extensionId: extId, requestId: requestId,
+				result: ["status": "success"], error: nil)
 
 		case "console.log":
 			let levelStr = dict["level"] as? String ?? "log"
@@ -525,7 +581,8 @@ public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessa
 				userInfo: ["extensionId": extId]
 			)
 			respondToBridge(
-				extensionId: extId, requestId: requestId, result: ["status": "success"], error: nil)
+				to: callerWebView, extensionId: extId, requestId: requestId,
+				result: ["status": "success"], error: nil)
 
 		case "runtime.portConnect":
 			let portId = dict["portId"] as? String ?? ""
@@ -559,9 +616,15 @@ public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessa
 	}
 
 	private func respondToBridge(
-		extensionId: String, requestId: String, result: Any?, error: String?
+		to targetWebView: WKWebView? = nil,
+		extensionId: String,
+		requestId: String,
+		result: Any?,
+		error: String?
 	) {
-		guard !requestId.isEmpty, let webView = backgroundWebViews[extensionId] else { return }
+		guard !requestId.isEmpty,
+			let webView = targetWebView ?? getBackgroundWebView(for: extensionId)
+		else { return }
 		var resJson = "null"
 		if let result = result, JSONSerialization.isValidJSONObject(result),
 			let data = try? JSONSerialization.data(withJSONObject: result),
