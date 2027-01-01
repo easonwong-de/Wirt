@@ -43,11 +43,53 @@
 	}
 
 	if (!hasHostBridge) {
+		const reportPopupHeight = () => {
+			if (!window.parent || window.parent === window || !document.body) {
+				return;
+			}
+			const height = Math.ceil(
+				document.body.getBoundingClientRect().height ||
+					document.body.offsetHeight ||
+					0,
+			);
+			if (height > 0) {
+				window.parent.postMessage(
+					{ type: "WIRT_POPUP_RESIZE", height },
+					"*",
+				);
+			}
+		};
+		window.addEventListener("load", reportPopupHeight);
+		if (typeof ResizeObserver === "function") {
+			const observer = new ResizeObserver(reportPopupHeight);
+			const attach = () => {
+				if (document.body) {
+					observer.observe(document.body);
+					reportPopupHeight();
+				}
+			};
+			if (document.body) {
+				attach();
+			} else {
+				window.addEventListener("DOMContentLoaded", attach, {
+					once: true,
+				});
+			}
+		}
+
 		window.addEventListener("message", (event) => {
 			const data = event.data;
 			if (!data) return;
 			if (data.type === "WIRT_STORAGE_CHANGED") {
 				window.__wirtDispatchStorageChanged(data);
+				return;
+			}
+			if (data.type === "WIRT_PORT_MESSAGE") {
+				window.__wirtDispatchPortMessage(data);
+				return;
+			}
+			if (data.type === "WIRT_PORT_DISCONNECT") {
+				window.__wirtDispatchPortDisconnect(data);
 				return;
 			}
 			if (data.type !== "WIRT_POPUP_BRIDGE_RESPONSE") return;
@@ -154,6 +196,13 @@
 	};
 
 	function createPort(portId, name, sender) {
+		let queue = Promise.resolve();
+		const enqueue = (api, payload) => {
+			queue = queue
+				.then(() => callHostBridge(api, payload))
+				.catch(() => {});
+			return queue;
+		};
 		return {
 			name: name || "",
 			sender: sender || { id: extId },
@@ -182,17 +231,28 @@
 				},
 			},
 			postMessage(msg) {
-				callHostBridge("runtime.portPostMessage", {
+				enqueue("runtime.portPostMessage", {
 					portId,
 					message: msg,
 				});
 			},
 			disconnect() {
 				activePorts.delete(portId);
-				callHostBridge("runtime.portDisconnect", { portId });
+				enqueue("runtime.portDisconnect", { portId });
 			},
+			_enqueue: enqueue,
 		};
 	}
+
+	window.__wirtDispatchRuntimeInstalled = (details) => {
+		for (const listener of shim.runtime.onInstalled.listeners) {
+			try {
+				listener(details || { reason: "install" });
+			} catch (err) {
+				console.error("[Wirt:Shim] onInstalled listener error:", err);
+			}
+		}
+	};
 
 	window.__wirtBridgeCallback = (requestId, result, error) => {
 		const entry = pendingCallbacks.get(requestId);
@@ -249,41 +309,48 @@
 		}
 	};
 
-	const storageArea = {
-		get(keys, cb) {
-			const promise = callHostBridge("storage.get", {
-				keys: keys ?? null,
-			});
-			if (typeof cb === "function") {
-				promise.then((res) => cb(res)).catch(() => cb({}));
-			}
-			return promise;
-		},
-		set(items, cb) {
-			const promise = callHostBridge("storage.set", {
-				items: items ?? {},
-			});
-			if (typeof cb === "function") {
-				promise.then(() => cb()).catch(() => cb());
-			}
-			return promise;
-		},
-		remove(keys, cb) {
-			const keyList = Array.isArray(keys) ? keys : [keys];
-			const promise = callHostBridge("storage.remove", { keys: keyList });
-			if (typeof cb === "function") {
-				promise.then(() => cb()).catch(() => cb());
-			}
-			return promise;
-		},
-		clear(cb) {
-			const promise = callHostBridge("storage.clear", {});
-			if (typeof cb === "function") {
-				promise.then(() => cb()).catch(() => cb());
-			}
-			return promise;
-		},
-	};
+	function makeStorageArea(area) {
+		return {
+			get(keys, cb) {
+				const promise = callHostBridge("storage.get", {
+					area,
+					keys: keys ?? null,
+				});
+				if (typeof cb === "function") {
+					promise.then((res) => cb(res)).catch(() => cb({}));
+				}
+				return promise;
+			},
+			set(items, cb) {
+				const promise = callHostBridge("storage.set", {
+					area,
+					items: items ?? {},
+				});
+				if (typeof cb === "function") {
+					promise.then(() => cb()).catch(() => cb());
+				}
+				return promise;
+			},
+			remove(keys, cb) {
+				const keyList = Array.isArray(keys) ? keys : [keys];
+				const promise = callHostBridge("storage.remove", {
+					area,
+					keys: keyList,
+				});
+				if (typeof cb === "function") {
+					promise.then(() => cb()).catch(() => cb());
+				}
+				return promise;
+			},
+			clear(cb) {
+				const promise = callHostBridge("storage.clear", { area });
+				if (typeof cb === "function") {
+					promise.then(() => cb()).catch(() => cb());
+				}
+				return promise;
+			},
+		};
+	}
 
 	const shim = {
 		runtime: {
@@ -328,12 +395,24 @@
 					id: extId,
 				});
 				activePorts.set(portId, port);
-				callHostBridge("runtime.portConnect", {
+				port._enqueue("runtime.portConnect", {
 					extensionId: targetId,
 					portId,
 					name: info?.name || "",
 				});
 				return port;
+			},
+			onInstalled: {
+				listeners: new Set(),
+				addListener(fn) {
+					this.listeners.add(fn);
+				},
+				removeListener(fn) {
+					this.listeners.delete(fn);
+				},
+				hasListener(fn) {
+					return this.listeners.has(fn);
+				},
 			},
 			onConnect: {
 				listeners: new Set(),
@@ -360,8 +439,8 @@
 			},
 		},
 		storage: {
-			local: storageArea,
-			sync: storageArea,
+			local: makeStorageArea("local"),
+			sync: makeStorageArea("sync"),
 			onChanged: {
 				listeners: new Set(),
 				addListener(fn) {
@@ -374,10 +453,12 @@
 		},
 		action: {
 			setBadgeText: (details) => {
-				callHostBridge("action.setBadgeText", { text: details.text });
+				return callHostBridge("action.setBadgeText", {
+					text: details.text,
+				});
 			},
 			setBadgeBackgroundColor: (details) => {
-				callHostBridge("action.setBadgeBackgroundColor", {
+				return callHostBridge("action.setBadgeBackgroundColor", {
 					color: details.color,
 				});
 			},

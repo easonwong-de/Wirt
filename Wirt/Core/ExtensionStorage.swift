@@ -30,9 +30,16 @@ public final class ExtensionStorage: Sendable {
 		self.baseDirectory = storageDir
 	}
 
-	public func get(extensionId: String, keys: Any?) -> [String: Any] {
+	public func hasStorage(for extensionId: String) -> Bool {
 		queue.sync {
-			let store = loadStore(for: extensionId)
+			FileManager.default.fileExists(atPath: fileURL(for: extensionId, area: "local").path)
+				|| FileManager.default.fileExists(atPath: fileURL(for: extensionId, area: "sync").path)
+		}
+	}
+
+	public func get(extensionId: String, area: String = "local", keys: Any?) -> [String: Any] {
+		queue.sync {
+			let store = loadStore(for: extensionId, area: area)
 			guard let keys = keys else {
 				return store
 			}
@@ -108,9 +115,11 @@ public final class ExtensionStorage: Sendable {
 	}
 
 	@discardableResult
-	public func set(extensionId: String, items: [String: Any]) -> [String: [String: Any]] {
+	public func set(extensionId: String, area: String = "local", items: [String: Any]) -> [String:
+		[String: Any]]
+	{
 		queue.sync(flags: .barrier) {
-			var store = self.loadStore(for: extensionId)
+			var store = self.loadStore(for: extensionId, area: area)
 			var changes: [String: [String: Any]] = [:]
 			for (k, v) in items {
 				var change: [String: Any] = ["newValue": v]
@@ -120,56 +129,59 @@ public final class ExtensionStorage: Sendable {
 				changes[k] = change
 				store[k] = v
 			}
-			self.persistStore(store, for: extensionId)
-			self.recordChanges(changes, for: extensionId)
+			self.persistStore(store, for: extensionId, area: area)
+			self.recordChanges(changes, for: extensionId, areaName: area)
 			return changes
 		}
 	}
 
 	@discardableResult
-	public func remove(extensionId: String, keys: [String]) -> [String: [String: Any]] {
+	public func remove(extensionId: String, area: String = "local", keys: [String]) -> [String:
+		[String: Any]]
+	{
 		queue.sync(flags: .barrier) {
-			var store = self.loadStore(for: extensionId)
+			var store = self.loadStore(for: extensionId, area: area)
 			var changes: [String: [String: Any]] = [:]
 			for k in keys {
 				if let oldValue = store.removeValue(forKey: k) {
 					changes[k] = ["oldValue": oldValue]
 				}
 			}
-			self.persistStore(store, for: extensionId)
-			self.recordChanges(changes, for: extensionId)
+			self.persistStore(store, for: extensionId, area: area)
+			self.recordChanges(changes, for: extensionId, areaName: area)
 			return changes
 		}
 	}
 
 	@discardableResult
-	public func clear(extensionId: String) -> [String: [String: Any]] {
+	public func clear(extensionId: String, area: String = "local") -> [String: [String: Any]] {
 		queue.sync(flags: .barrier) {
-			let oldStore = self.loadStore(for: extensionId)
+			let oldStore = self.loadStore(for: extensionId, area: area)
 			var changes: [String: [String: Any]] = [:]
 			for (k, oldValue) in oldStore {
 				changes[k] = ["oldValue": oldValue]
 			}
-			self.persistStore([:], for: extensionId)
-			self.recordChanges(changes, for: extensionId)
+			self.persistStore([:], for: extensionId, area: area)
+			self.recordChanges(changes, for: extensionId, areaName: area)
 			return changes
 		}
 	}
 
 	public func deleteStorage(for extensionId: String) {
 		queue.async(flags: .barrier) {
-			let url = self.fileURL(for: extensionId)
-			try? FileManager.default.removeItem(at: url)
+			try? FileManager.default.removeItem(at: self.fileURL(for: extensionId, area: "local"))
+			try? FileManager.default.removeItem(at: self.fileURL(for: extensionId, area: "sync"))
 		}
 	}
 
-	private func fileURL(for extensionId: String) -> URL {
+	private func fileURL(for extensionId: String, area: String = "local") -> URL {
 		let safeName = sanitizeIdentifier(extensionId)
-		return baseDirectory.appendingPathComponent("\(safeName).json")
+		let suffix = area == "sync" ? ".sync.json" : ".json"
+		return baseDirectory.appendingPathComponent("\(safeName)\(suffix)")
 	}
 
-	private func loadStore(for extensionId: String) -> [String: Any] {
-		let url = fileURL(for: extensionId)
+	private func loadStore(for extensionId: String, area: String = "local") -> [String: Any] {
+		let url = fileURL(for: extensionId, area: area)
 		guard let data = try? Data(contentsOf: url),
 			let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
 		else {
@@ -178,8 +190,10 @@ public final class ExtensionStorage: Sendable {
 		return json
 	}
 
-	private func persistStore(_ store: [String: Any], for extensionId: String) {
-		let url = fileURL(for: extensionId)
+	private func persistStore(
+		_ store: [String: Any], for extensionId: String, area: String = "local"
+	) {
+		let url = fileURL(for: extensionId, area: area)
 		guard JSONSerialization.isValidJSONObject(store),
 			let data = try? JSONSerialization.data(withJSONObject: store, options: [.prettyPrinted])
 		else {

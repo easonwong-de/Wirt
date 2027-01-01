@@ -222,8 +222,11 @@ final class AppState: ObservableObject {
 				let desc = try ExtensionInstaller.shared.installFromDisk(at: url)
 				let targetDir = ExtensionInstaller.shared.storageDirectory.appendingPathComponent(
 					desc.id, isDirectory: true)
+				let reason =
+					ExtensionStorage.shared.hasStorage(for: desc.id) ? "update" : "install"
 				ExtensionRuntime.shared.stopBackgroundRuntime(for: desc.id)
-				ExtensionRuntime.shared.startBackgroundRuntime(for: desc, directory: targetDir)
+				ExtensionRuntime.shared.startBackgroundRuntime(
+					for: desc, directory: targetDir, installReason: reason)
 				loadInstalledExtensions()
 				selectedExtensionId = desc.id
 			} catch {

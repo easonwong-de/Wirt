@@ -11,6 +11,8 @@ import type {
 	ExtensionDescriptor,
 	NativeGenericReply,
 	NativeInstalledExtensionsReply,
+	PortEvent,
+	StorageChangeEvent,
 } from "@/types/extension";
 
 import styles from "./App.module.css";
@@ -23,11 +25,13 @@ interface PopupBridgeRequest {
 	readonly extensionId?: string;
 	readonly requestId: string;
 	readonly payload?: unknown;
+	readonly area?: "local" | "sync";
 	readonly keys?: unknown;
 	readonly items?: Record<string, unknown>;
 	readonly portId?: string;
 	readonly name?: string;
 	readonly message?: unknown;
+	readonly queryInfo?: Record<string, unknown>;
 }
 
 function isPopupBridgeRequest(data: unknown): data is PopupBridgeRequest {
@@ -53,8 +57,11 @@ export const App: React.FC = () => {
 		useState<ExtensionDescriptor | null>(null);
 	const [popupUrl, setPopupUrl] = useState<string>("");
 	const [popupHtml, setPopupHtml] = useState<string>("");
+	const [popupHeight, setPopupHeight] = useState<number | null>(null);
 	const [activeTab, setActiveTab] = useState<ActiveTab | null>(null);
 	const popupIframeRef = useRef<HTMLIFrameElement | null>(null);
+	const portQueuesRef = useRef<Map<string, Promise<void>>>(new Map());
+	const openPortIdsRef = useRef<Set<string>>(new Set());
 
 	const loadExtensions = useCallback(async () => {
 		try {
@@ -104,11 +111,13 @@ export const App: React.FC = () => {
 				extensionId,
 				requestId,
 				payload,
+				area,
 				keys,
 				items,
 				portId,
 				name,
 				message,
+				queryInfo,
 			} = event.data;
 
 			const reply = (result: unknown, error?: string) => {
@@ -136,15 +145,17 @@ export const App: React.FC = () => {
 						{
 							readonly type: "STORAGE_GET";
 							readonly extensionId?: string;
+							readonly area?: "local" | "sync";
 							readonly keys?: unknown;
 						},
 						{ readonly data?: unknown } | undefined
-					>({ type: "STORAGE_GET", extensionId, keys });
+					>({ type: "STORAGE_GET", extensionId, area, keys });
 					reply(res?.data ?? {});
 				} else if (api === "storage.set") {
 					await browser.runtime.sendMessage({
 						type: "STORAGE_SET",
 						extensionId,
+						area,
 						items: items ?? {},
 					});
 					reply({ status: "success" });
@@ -152,6 +163,7 @@ export const App: React.FC = () => {
 					await browser.runtime.sendMessage({
 						type: "STORAGE_REMOVE",
 						extensionId,
+						area,
 						keys: keys ?? [],
 					});
 					reply({ status: "success" });
@@ -159,35 +171,76 @@ export const App: React.FC = () => {
 					await browser.runtime.sendMessage({
 						type: "STORAGE_CLEAR",
 						extensionId,
+						area,
 					});
 					reply({ status: "success" });
 				} else if (api === "runtime.portConnect") {
-					await browser.runtime.sendMessage({
-						type: "RUNTIME_PORT_CONNECT",
-						extensionId,
-						portId,
-						name: name ?? "",
-					});
+					const id = portId ?? "";
+					openPortIdsRef.current.add(id);
+					const prev =
+						portQueuesRef.current.get(id) ?? Promise.resolve();
+					const next = prev
+						.then(async () => {
+							await browser.runtime.sendMessage({
+								type: "RUNTIME_PORT_CONNECT",
+								extensionId,
+								portId: id,
+								name: name ?? "",
+							});
+						})
+						.catch(() => {});
+					portQueuesRef.current.set(id, next);
+					await next;
 					reply({ status: "success" });
 				} else if (api === "runtime.portPostMessage") {
-					await browser.runtime.sendMessage({
-						type: "RUNTIME_PORT_POST_MESSAGE",
-						extensionId,
-						portId,
-						payload: message,
-					});
+					const id = portId ?? "";
+					const prev =
+						portQueuesRef.current.get(id) ?? Promise.resolve();
+					const next = prev
+						.then(async () => {
+							await browser.runtime.sendMessage({
+								type: "RUNTIME_PORT_POST_MESSAGE",
+								extensionId,
+								portId: id,
+								payload: message,
+							});
+						})
+						.catch(() => {});
+					portQueuesRef.current.set(id, next);
+					await next;
 					reply({ status: "success" });
 				} else if (api === "runtime.portDisconnect") {
-					await browser.runtime.sendMessage({
-						type: "RUNTIME_PORT_DISCONNECT",
-						extensionId,
-						portId,
-					});
+					const id = portId ?? "";
+					const prev =
+						portQueuesRef.current.get(id) ?? Promise.resolve();
+					const next = prev
+						.then(async () => {
+							await browser.runtime.sendMessage({
+								type: "RUNTIME_PORT_DISCONNECT",
+								extensionId,
+								portId: id,
+							});
+						})
+						.catch(() => {})
+						.finally(() => {
+							openPortIdsRef.current.delete(id);
+							portQueuesRef.current.delete(id);
+						});
+					portQueuesRef.current.set(id, next);
+					await next;
 					reply({ status: "success" });
 				} else if (api === "runtime.openOptionsPage") {
 					await browser.runtime.sendMessage({
 						type: "OPEN_HOST_APP",
 					});
+					reply({ status: "success" });
+				} else if (api === "tabs.query") {
+					const tabs = await browser.tabs.query(queryInfo ?? {});
+					reply(tabs);
+				} else if (
+					api === "action.setBadgeText" ||
+					api === "action.setBadgeBackgroundColor"
+				) {
 					reply({ status: "success" });
 				} else {
 					reply(null, `Unsupported API: ${api}`);
@@ -199,6 +252,19 @@ export const App: React.FC = () => {
 		};
 
 		const onMessage = (event: MessageEvent<unknown>): void => {
+			if (
+				typeof event.data === "object" &&
+				event.data !== null &&
+				"type" in event.data &&
+				event.data.type === "WIRT_POPUP_RESIZE" &&
+				"height" in event.data &&
+				typeof event.data.height === "number"
+			) {
+				if (event.data.height > 0) {
+					setPopupHeight(Math.ceil(event.data.height));
+				}
+				return;
+			}
 			void handleMessage(event);
 		};
 
@@ -214,7 +280,9 @@ export const App: React.FC = () => {
 		}
 		let cancelled = false;
 		let isPolling = false;
+		let isPortPolling = false;
 		let lastRevision: number | undefined = undefined;
+		let lastPortSeq: number | undefined = undefined;
 
 		const poll = async () => {
 			if (cancelled || isPolling) {
@@ -243,7 +311,7 @@ export const App: React.FC = () => {
 				if (Array.isArray(res.events) && res.events.length > 0) {
 					const targetWindow = popupIframeRef.current?.contentWindow;
 					if (targetWindow) {
-						for (const event of res.events) {
+						for (const event of res.events as readonly StorageChangeEvent[]) {
 							targetWindow.postMessage(
 								{
 									type: "WIRT_STORAGE_CHANGED",
@@ -262,10 +330,74 @@ export const App: React.FC = () => {
 			}
 		};
 
+		const pollPorts = async () => {
+			if (
+				cancelled ||
+				isPortPolling ||
+				openPortIdsRef.current.size === 0
+			) {
+				return;
+			}
+			isPortPolling = true;
+			try {
+				const res = await browser.runtime.sendMessage<
+					{
+						readonly type: "RUNTIME_PORT_GET_EVENTS";
+						readonly extensionId: string;
+						readonly portId: string;
+						readonly sinceSeq?: number;
+					},
+					NativeGenericReply | undefined
+				>({
+					type: "RUNTIME_PORT_GET_EVENTS",
+					extensionId: activeExtension.id,
+					portId: "",
+					sinceSeq: lastPortSeq,
+				});
+				if (cancelled || !res) {
+					return;
+				}
+				if (typeof res.seq === "number") {
+					lastPortSeq = res.seq;
+				}
+				if (Array.isArray(res.events) && res.events.length > 0) {
+					const targetWindow = popupIframeRef.current?.contentWindow;
+					if (targetWindow) {
+						for (const event of res.events as readonly PortEvent[]) {
+							if (event.type === "message") {
+								targetWindow.postMessage(
+									{
+										type: "WIRT_PORT_MESSAGE",
+										portId: event.portId,
+										message: event.message,
+									},
+									"*",
+								);
+							} else if (event.type === "disconnect") {
+								openPortIdsRef.current.delete(event.portId);
+								targetWindow.postMessage(
+									{
+										type: "WIRT_PORT_DISCONNECT",
+										portId: event.portId,
+									},
+									"*",
+								);
+							}
+						}
+					}
+				}
+			} catch {
+				// Ignored
+			} finally {
+				isPortPolling = false;
+			}
+		};
+
 		void poll();
 		const timer = setInterval(() => {
 			void poll();
-		}, 500);
+			void pollPorts();
+		}, 350);
 
 		return () => {
 			cancelled = true;
@@ -287,6 +419,7 @@ export const App: React.FC = () => {
 				setActiveExtension(ext);
 				setPopupUrl("");
 				setPopupHtml("");
+				setPopupHeight(null);
 				try {
 					const res = await browser.runtime.sendMessage<
 						{
@@ -339,7 +472,10 @@ export const App: React.FC = () => {
 					<Header
 						title={activeExtension.name}
 						iconUrl={activeExtension.iconUrl}
-						onActionClick={() => setActiveExtension(null)}
+						onActionClick={() => {
+							setActiveExtension(null);
+							setPopupHeight(null);
+						}}
 						actionIcon={<Icon type="close" size={11} />}
 						actionTooltip={i18n.t("closeTooltip")}
 					/>
@@ -347,6 +483,7 @@ export const App: React.FC = () => {
 						iframeRef={popupIframeRef}
 						src={popupUrl || undefined}
 						srcDoc={popupUrl ? undefined : popupHtml}
+						height={popupHeight}
 						title={activeExtension.name}
 					/>
 				</>

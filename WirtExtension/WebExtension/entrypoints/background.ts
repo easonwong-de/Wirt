@@ -73,21 +73,34 @@ type NativeEnvelope =
 			readonly portId: string;
 	  }
 	| {
+			readonly type: "RUNTIME_PORT_GET_EVENTS";
+			readonly extensionId: string;
+			readonly portId: string;
+			readonly sinceSeq?: number;
+	  }
+	| {
 			readonly type: "STORAGE_GET";
 			readonly extensionId: string;
+			readonly area?: "local" | "sync";
 			readonly keys?: unknown;
 	  }
 	| {
 			readonly type: "STORAGE_SET";
 			readonly extensionId: string;
+			readonly area?: "local" | "sync";
 			readonly items: Record<string, unknown>;
 	  }
 	| {
 			readonly type: "STORAGE_REMOVE";
 			readonly extensionId: string;
+			readonly area?: "local" | "sync";
 			readonly keys: readonly string[];
 	  }
-	| { readonly type: "STORAGE_CLEAR"; readonly extensionId: string }
+	| {
+			readonly type: "STORAGE_CLEAR";
+			readonly extensionId: string;
+			readonly area?: "local" | "sync";
+	  }
 	| {
 			readonly type: "STORAGE_GET_CHANGES";
 			readonly extensionId: string;
@@ -103,7 +116,11 @@ type NativeEnvelope =
 			readonly downloadUrl: string;
 			readonly referrer?: string;
 	  }
-	| { readonly type: "UNINSTALL_PACKAGE"; readonly extensionId: string };
+	| { readonly type: "UNINSTALL_PACKAGE"; readonly extensionId: string }
+	| {
+			readonly type: "SYNC_TABS";
+			readonly tabs: readonly Record<string, unknown>[];
+	  };
 
 function sendNativeEnvelope<T extends NativeGenericReply>(
 	envelope: NativeEnvelope,
@@ -169,6 +186,37 @@ function sendNativeEnvelope<T extends NativeGenericReply>(
 
 export default defineBackground(() => {
 	logInfo("Background service worker initialised");
+
+	const syncTabs = async () => {
+		try {
+			const tabs = await browser.tabs.query({});
+			const payload = tabs.map((tab) => ({
+				id: tab.id,
+				index: tab.index,
+				windowId: tab.windowId,
+				active: tab.active,
+				pinned: tab.pinned,
+				title: tab.title ?? "",
+				url: tab.url ?? "",
+				status: tab.status ?? "complete",
+			}));
+			await sendNativeEnvelope<NativeGenericReply>({
+				type: "SYNC_TABS",
+				tabs: payload,
+			});
+		} catch (err) {
+			logWarn(
+				"Failed to sync tabs:",
+				err instanceof Error ? err.message : String(err),
+			);
+		}
+	};
+
+	void syncTabs();
+	browser.tabs.onCreated?.addListener?.(() => void syncTabs());
+	browser.tabs.onRemoved?.addListener?.(() => void syncTabs());
+	browser.tabs.onUpdated?.addListener?.(() => void syncTabs());
+	browser.tabs.onActivated?.addListener?.(() => void syncTabs());
 
 	browser.runtime.onMessage.addListener(
 		(
@@ -325,10 +373,28 @@ export default defineBackground(() => {
 				return true;
 			}
 
+			if (request.type === "RUNTIME_PORT_GET_EVENTS") {
+				sendNativeEnvelope<NativeGenericReply>({
+					type: "RUNTIME_PORT_GET_EVENTS",
+					extensionId: request.extensionId,
+					portId: request.portId,
+					sinceSeq: request.sinceSeq,
+				})
+					.then((res) => sendResponse(res))
+					.catch((err: Error | string) => {
+						const message =
+							err instanceof Error ? err.message : String(err);
+						logError("Error in RUNTIME_PORT_GET_EVENTS:", message);
+						sendResponse({ error: message });
+					});
+				return true;
+			}
+
 			if (request.type === "STORAGE_GET") {
 				sendNativeEnvelope<NativeGenericReply>({
 					type: "STORAGE_GET",
 					extensionId: request.extensionId,
+					area: request.area,
 					keys: request.keys,
 				})
 					.then((res) => sendResponse(res))
@@ -345,6 +411,7 @@ export default defineBackground(() => {
 				sendNativeEnvelope<NativeGenericReply>({
 					type: "STORAGE_SET",
 					extensionId: request.extensionId,
+					area: request.area,
 					items: request.items,
 				})
 					.then((res) => sendResponse(res))
@@ -364,6 +431,7 @@ export default defineBackground(() => {
 				sendNativeEnvelope<NativeGenericReply>({
 					type: "STORAGE_REMOVE",
 					extensionId: request.extensionId,
+					area: request.area,
 					keys,
 				})
 					.then((res) => sendResponse(res))
@@ -380,6 +448,7 @@ export default defineBackground(() => {
 				sendNativeEnvelope<NativeGenericReply>({
 					type: "STORAGE_CLEAR",
 					extensionId: request.extensionId,
+					area: request.area,
 				})
 					.then((res) => sendResponse(res))
 					.catch((err: Error | string) => {

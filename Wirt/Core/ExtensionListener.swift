@@ -86,7 +86,8 @@ public final class ExtensionListener: NSObject, NSXPCListenerDelegate, HostXPCPr
 					extensionId: extId,
 					portId: portId,
 					name: name,
-					sender: source
+					sender: source,
+					fromSafariClient: true
 				)
 				reply(["status": "success"])
 			}
@@ -115,64 +116,48 @@ public final class ExtensionListener: NSObject, NSXPCListenerDelegate, HostXPCPr
 				reply(["status": "success"])
 			}
 
+		case "RUNTIME_PORT_GET_EVENTS":
+			let extId = message["extensionId"] as? String ?? ""
+			let portId = message["portId"] as? String ?? ""
+			let sinceSeq = message["sinceSeq"] as? Int
+			Task { @MainActor in
+				let result = ExtensionRuntime.shared.getPortEvents(
+					extensionId: extId, portId: portId, sinceSeq: sinceSeq)
+				reply([
+					"status": "success",
+					"seq": result.seq,
+					"events": result.events,
+				])
+			}
+
 		case "STORAGE_GET":
 			let extId = message["extensionId"] as? String ?? ""
+			let area = message["area"] as? String ?? "local"
 			let keys = message["keys"]
-			let data = ExtensionStorage.shared.get(extensionId: extId, keys: keys)
+			let data = ExtensionStorage.shared.get(extensionId: extId, area: area, keys: keys)
 			reply(["status": "success", "data": data])
 
 		case "STORAGE_SET":
 			let extId = message["extensionId"] as? String ?? ""
 			let items = message["items"] as? [String: Any] ?? [:]
-			let changes = ExtensionStorage.shared.set(extensionId: extId, items: items)
-			if !changes.isEmpty,
-				let data = try? JSONSerialization.data(withJSONObject: changes),
-				let json = data as Data?
-			{
-				Task { @MainActor in
-					if let decoded = try? JSONSerialization.jsonObject(with: json)
-						as? [String: [String: Any]]
-					{
-						ExtensionRuntime.shared.dispatchStorageChanged(
-							extensionId: extId, changes: decoded, areaName: "local")
-					}
-				}
-			}
+			let area = message["area"] as? String ?? "local"
+			let changes = ExtensionStorage.shared.set(extensionId: extId, area: area, items: items)
+			dispatchStorageChanges(changes, for: extId, areaName: area)
 			reply(["status": "success"])
 
 		case "STORAGE_REMOVE":
 			let extId = message["extensionId"] as? String ?? ""
 			let keys = message["keys"] as? [String] ?? []
-			let changes = ExtensionStorage.shared.remove(extensionId: extId, keys: keys)
-			if !changes.isEmpty,
-				let json = try? JSONSerialization.data(withJSONObject: changes)
-			{
-				Task { @MainActor in
-					if let decoded = try? JSONSerialization.jsonObject(with: json)
-						as? [String: [String: Any]]
-					{
-						ExtensionRuntime.shared.dispatchStorageChanged(
-							extensionId: extId, changes: decoded, areaName: "local")
-					}
-				}
-			}
+			let area = message["area"] as? String ?? "local"
+			let changes = ExtensionStorage.shared.remove(extensionId: extId, area: area, keys: keys)
+			dispatchStorageChanges(changes, for: extId, areaName: area)
 			reply(["status": "success"])
 
 		case "STORAGE_CLEAR":
 			let extId = message["extensionId"] as? String ?? ""
-			let changes = ExtensionStorage.shared.clear(extensionId: extId)
-			if !changes.isEmpty,
-				let json = try? JSONSerialization.data(withJSONObject: changes)
-			{
-				Task { @MainActor in
-					if let decoded = try? JSONSerialization.jsonObject(with: json)
-						as? [String: [String: Any]]
-					{
-						ExtensionRuntime.shared.dispatchStorageChanged(
-							extensionId: extId, changes: decoded, areaName: "local")
-					}
-				}
-			}
+			let area = message["area"] as? String ?? "local"
+			let changes = ExtensionStorage.shared.clear(extensionId: extId, area: area)
+			dispatchStorageChanges(changes, for: extId, areaName: area)
 			reply(["status": "success"])
 
 		case "STORAGE_GET_CHANGES":
@@ -185,6 +170,13 @@ public final class ExtensionListener: NSObject, NSXPCListenerDelegate, HostXPCPr
 				"revision": result.revision,
 				"events": result.events,
 			])
+
+		case "SYNC_TABS":
+			let tabs = message["tabs"] as? [[String: Any]] ?? []
+			Task { @MainActor in
+				ExtensionRuntime.shared.updateTabs(tabs)
+				reply(["status": "success"])
+			}
 
 		case "GET_POPUP_RESOURCES":
 			let extId = message["extensionId"] as? String ?? ""
@@ -205,8 +197,11 @@ public final class ExtensionListener: NSObject, NSXPCListenerDelegate, HostXPCPr
 							let dir = ExtensionInstaller.shared.storageDirectory
 								.appendingPathComponent(
 									descriptor.id, isDirectory: true)
+							let reason =
+								ExtensionStorage.shared.hasStorage(for: descriptor.id)
+								? "update" : "install"
 							ExtensionRuntime.shared.startBackgroundRuntime(
-								for: descriptor, directory: dir)
+								for: descriptor, directory: dir, installReason: reason)
 							AppState.shared.loadInstalledExtensions()
 						}
 						reply([
@@ -247,6 +242,22 @@ public final class ExtensionListener: NSObject, NSXPCListenerDelegate, HostXPCPr
 
 		default:
 			reply(["status": "unknown_message", "type": type])
+		}
+	}
+
+	private func dispatchStorageChanges(
+		_ changes: [String: [String: Any]], for extensionId: String, areaName: String
+	) {
+		guard !changes.isEmpty,
+			let json = try? JSONSerialization.data(withJSONObject: changes)
+		else { return }
+		Task { @MainActor in
+			if let decoded = try? JSONSerialization.jsonObject(with: json)
+				as? [String: [String: Any]]
+			{
+				ExtensionRuntime.shared.dispatchStorageChanged(
+					extensionId: extensionId, changes: decoded, areaName: areaName)
+			}
 		}
 	}
 

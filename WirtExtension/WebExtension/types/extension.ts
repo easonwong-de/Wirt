@@ -81,6 +81,13 @@ export interface StorageChangeEvent {
 	readonly changes: Record<string, { readonly oldValue?: unknown; readonly newValue?: unknown }>;
 }
 
+export interface PortEvent {
+	readonly seq: number;
+	readonly portId: string;
+	readonly type: "message" | "disconnect";
+	readonly message?: unknown;
+}
+
 export interface NativeGenericReply {
 	readonly status?: string;
 	readonly error?: string;
@@ -92,7 +99,8 @@ export interface NativeGenericReply {
 	readonly data?: Record<string, unknown>;
 	readonly html?: string;
 	readonly revision?: number;
-	readonly events?: readonly StorageChangeEvent[];
+	readonly events?: readonly StorageChangeEvent[] | readonly PortEvent[];
+	readonly seq?: number;
 }
 
 export type NativeResponse =
@@ -135,6 +143,12 @@ export type RuntimeMessage =
 			readonly type: "RUNTIME_PORT_DISCONNECT";
 			readonly extensionId: string;
 			readonly portId: string;
+	  }
+	| {
+			readonly type: "RUNTIME_PORT_GET_EVENTS";
+			readonly extensionId: string;
+			readonly portId: string;
+			readonly sinceSeq?: number;
 	  }
 	| {
 			readonly type: "INSTALL_PACKAGE_FROM_URL";

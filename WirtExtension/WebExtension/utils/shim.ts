@@ -1,4 +1,8 @@
-import type { NativeGenericReply } from "@/types/extension";
+import type {
+	NativeGenericReply,
+	PortEvent,
+	StorageChangeEvent,
+} from "@/types/extension";
 
 export interface StorageAreaShim {
 	readonly get: (
@@ -102,7 +106,7 @@ export function createShim(extensionId: string): ScopedShim {
 				lastRevision = res.revision;
 			}
 			if (Array.isArray(res.events) && res.events.length > 0) {
-				for (const event of res.events) {
+				for (const event of res.events as readonly StorageChangeEvent[]) {
 					for (const listener of storageListeners) {
 						try {
 							listener(event.changes, event.areaName || "local");
@@ -174,46 +178,139 @@ export function createShim(extensionId: string): ScopedShim {
 				const portId = `port_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 				const messageListeners = new Set<(msg: unknown) => void>();
 				const disconnectListeners = new Set<() => void>();
+				let portQueue = Promise.resolve();
+				let portPollTimer: ReturnType<typeof setInterval> | null = null;
+				let lastSeq: number | undefined = undefined;
+				let isPortPolling = false;
+				let isClosed = false;
 
-				void safeSendMessage<NativeGenericReply>({
-					type: "RUNTIME_PORT_CONNECT",
-					extensionId: targetId,
-					portId,
-					name: info?.name || "",
-				});
+				const enqueue = (fn: () => Promise<unknown>) => {
+					portQueue = portQueue
+						.then(fn)
+						.then(() => undefined)
+						.catch(() => undefined);
+				};
+
+				const stopPortPolling = () => {
+					if (portPollTimer !== null) {
+						clearInterval(portPollTimer);
+						portPollTimer = null;
+					}
+				};
+
+				const pollPortEvents = async () => {
+					if (
+						isClosed ||
+						isPortPolling ||
+						(messageListeners.size === 0 &&
+							disconnectListeners.size === 0)
+					) {
+						return;
+					}
+					isPortPolling = true;
+					try {
+						const res = await safeSendMessage<NativeGenericReply>({
+							type: "RUNTIME_PORT_GET_EVENTS",
+							extensionId: targetId,
+							portId,
+							sinceSeq: lastSeq,
+						});
+						if (typeof res.seq === "number") {
+							lastSeq = res.seq;
+						}
+						if (Array.isArray(res.events)) {
+							for (const event of res.events as readonly PortEvent[]) {
+								if (event.type === "message") {
+									for (const listener of messageListeners) {
+										listener(event.message);
+									}
+								} else if (event.type === "disconnect") {
+									isClosed = true;
+									stopPortPolling();
+									for (const listener of disconnectListeners) {
+										listener();
+									}
+								}
+							}
+						}
+					} finally {
+						isPortPolling = false;
+					}
+				};
+
+				const ensurePortPolling = () => {
+					if (isClosed || portPollTimer !== null) {
+						return;
+					}
+					void pollPortEvents();
+					portPollTimer = setInterval(() => {
+						void pollPortEvents();
+					}, 300);
+				};
+
+				enqueue(() =>
+					safeSendMessage<NativeGenericReply>({
+						type: "RUNTIME_PORT_CONNECT",
+						extensionId: targetId,
+						portId,
+						name: info?.name || "",
+					}),
+				);
 
 				return {
 					name: info?.name || "",
 					onMessage: {
 						addListener(fn) {
 							messageListeners.add(fn);
+							ensurePortPolling();
 						},
 						removeListener(fn) {
 							messageListeners.delete(fn);
+							if (
+								messageListeners.size === 0 &&
+								disconnectListeners.size === 0
+							) {
+								stopPortPolling();
+							}
 						},
 					},
 					onDisconnect: {
 						addListener(fn) {
 							disconnectListeners.add(fn);
+							ensurePortPolling();
 						},
 						removeListener(fn) {
 							disconnectListeners.delete(fn);
+							if (
+								messageListeners.size === 0 &&
+								disconnectListeners.size === 0
+							) {
+								stopPortPolling();
+							}
 						},
 					},
 					postMessage(msg) {
-						void safeSendMessage<NativeGenericReply>({
-							type: "RUNTIME_PORT_POST_MESSAGE",
-							extensionId: targetId,
-							portId,
-							payload: msg,
-						});
+						if (isClosed) return;
+						enqueue(() =>
+							safeSendMessage<NativeGenericReply>({
+								type: "RUNTIME_PORT_POST_MESSAGE",
+								extensionId: targetId,
+								portId,
+								payload: msg,
+							}),
+						);
 					},
 					disconnect() {
-						void safeSendMessage<NativeGenericReply>({
-							type: "RUNTIME_PORT_DISCONNECT",
-							extensionId: targetId,
-							portId,
-						});
+						if (isClosed) return;
+						isClosed = true;
+						stopPortPolling();
+						enqueue(() =>
+							safeSendMessage<NativeGenericReply>({
+								type: "RUNTIME_PORT_DISCONNECT",
+								extensionId: targetId,
+								portId,
+							}),
+						);
 					},
 				};
 			},

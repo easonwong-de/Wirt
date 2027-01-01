@@ -75,14 +75,134 @@ public final class HostContainerView: NSView {
 }
 
 @MainActor
-public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessageHandler {
+public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessageHandler,
+	WKNavigationDelegate
+{
 	public static let shared = ExtensionRuntime()
 
 	private var backgroundWebViews: [String: WKWebView] = [:]
 	private var backgroundHostViews: [String: WebViewHostView] = [:]
 	private var registeredWebViews: [String: NSHashTable<WKWebView>] = [:]
 	private var pendingReplies: [String: ([String: Any]) -> Void] = [:]
+	private var pendingInstallEvents: [String: String] = [:]
+	private var safariClientPorts: Set<String> = []
+	private var hostClientPortWebViews: [String: WKWebView] = [:]
+	private var portEventSeq: [String: Int] = [:]
+	private var portEvents: [String: [(seq: Int, portId: String, type: String, message: Any?)]] = [:]
+	private let maxPortEvents = 100
+	private var cachedTabs: [[String: Any]] = []
 	public private(set) var consoleLogs: [String: [ConsoleLogEntry]] = [:]
+
+	private func recordPortEvent(
+		extensionId: String, portId: String, type: String, message: Any? = nil
+	) {
+		let key = extensionId.lowercased()
+		let nextSeq = (portEventSeq[key] ?? 0) + 1
+		portEventSeq[key] = nextSeq
+		var events = portEvents[key] ?? []
+		events.append((seq: nextSeq, portId: portId, type: type, message: message))
+		if events.count > maxPortEvents {
+			events.removeFirst(events.count - maxPortEvents)
+		}
+		portEvents[key] = events
+	}
+
+	public func getPortEvents(extensionId: String, portId: String, sinceSeq: Int?) -> (
+		seq: Int, events: [[String: Any]]
+	) {
+		let key = extensionId.lowercased()
+		let currentSeq = portEventSeq[key] ?? 0
+		guard let since = sinceSeq else {
+			return (currentSeq, [])
+		}
+		let matched: [[String: Any]] = (portEvents[key] ?? [])
+			.filter { $0.seq > since && (portId.isEmpty || $0.portId == portId) }
+			.map { event in
+				var dict: [String: Any] = [
+					"seq": event.seq,
+					"portId": event.portId,
+					"type": event.type,
+				]
+				if let msg = event.message {
+					dict["message"] = msg
+				}
+				return dict
+			}
+		return (currentSeq, matched)
+	}
+
+	public func dispatchRuntimeInstalled(extensionId: String, reason: String = "install") {
+		guard let webView = getBackgroundWebView(for: extensionId) else { return }
+		let payload: [String: Any] = ["reason": reason]
+		guard let data = try? JSONSerialization.data(withJSONObject: payload),
+			let json = String(data: data, encoding: .utf8)
+		else { return }
+		let script =
+			"if (window.__wirtDispatchRuntimeInstalled) { window.__wirtDispatchRuntimeInstalled(\(json)); }"
+		webView.evaluateJavaScript(script, completionHandler: nil)
+	}
+
+	public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+		guard let (extId, _) = backgroundWebViews.first(where: { $0.value === webView }),
+			let reason = pendingInstallEvents.removeValue(forKey: extId)
+		else {
+			return
+		}
+		dispatchRuntimeInstalled(extensionId: extId, reason: reason)
+	}
+
+	public func updateTabs(_ tabs: [[String: Any]]) {
+		cachedTabs = tabs
+	}
+
+	public func queryTabs(queryInfo: [String: Any]?) -> [[String: Any]] {
+		guard let queryInfo = queryInfo, !queryInfo.isEmpty else {
+			return cachedTabs
+		}
+		return cachedTabs.filter { tab in
+			if let active = queryInfo["active"] as? Bool,
+				(tab["active"] as? Bool) != active
+			{
+				return false
+			}
+			if let pinned = queryInfo["pinned"] as? Bool,
+				(tab["pinned"] as? Bool) != pinned
+			{
+				return false
+			}
+			if let windowId = queryInfo["windowId"] as? Int,
+				(tab["windowId"] as? Int) != windowId
+			{
+				return false
+			}
+			if let status = queryInfo["status"] as? String,
+				(tab["status"] as? String) != status
+			{
+				return false
+			}
+			if let title = queryInfo["title"] as? String,
+				(tab["title"] as? String)?.localizedCaseInsensitiveContains(title) != true
+			{
+				return false
+			}
+			if let urlPattern = queryInfo["url"] as? String {
+				guard let urlStr = tab["url"] as? String,
+					let url = URL(string: urlStr),
+					matchesPattern(url: url, pattern: urlPattern)
+				else {
+					return false
+				}
+			} else if let urlPatterns = queryInfo["url"] as? [String], !urlPatterns.isEmpty {
+				guard let urlStr = tab["url"] as? String,
+					let url = URL(string: urlStr),
+					matchesAnyPattern(url: url, patterns: urlPatterns)
+				else {
+					return false
+				}
+			}
+			return true
+		}
+	}
 
 	public func registerWebView(_ webView: WKWebView, for extensionId: String) {
 		let key = extensionId.lowercased()
@@ -192,8 +312,30 @@ public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessa
 			return (nil, "Extension background runtime is not running.")
 		}
 		do {
-			let res = try await webView.evaluateJavaScript(script)
+			let trimmed = script.trimmingCharacters(in: .whitespacesAndNewlines)
+			let res: Any?
+			if trimmed.contains("await") {
+				let body =
+					trimmed.hasPrefix("await ")
+					? "return await (\(trimmed.dropFirst("await ".count)));"
+					: trimmed
+				res = try await webView.callAsyncJavaScript(
+					body,
+					arguments: [:],
+					in: nil,
+					in: .page
+				)
+			} else {
+				res = try await webView.evaluateJavaScript(script)
+			}
 			if let res = res {
+				if JSONSerialization.isValidJSONObject(res),
+					let data = try? JSONSerialization.data(
+						withJSONObject: res, options: [.prettyPrinted]),
+					let json = String(data: data, encoding: .utf8)
+				{
+					return (json, nil)
+				}
 				return (String(describing: res), nil)
 			}
 			return ("undefined", nil)
@@ -224,9 +366,17 @@ public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessa
 		}
 	}
 
-	public func startBackgroundRuntime(for descriptor: ExtensionDescriptor, directory: URL) {
+	public func startBackgroundRuntime(
+		for descriptor: ExtensionDescriptor, directory: URL, installReason: String? = nil
+	) {
 		guard let bg = descriptor.backgroundEntry, !bg.scripts.isEmpty || bg.page != nil else {
 			return
+		}
+
+		let reason =
+			installReason ?? (!ExtensionStorage.shared.hasStorage(for: descriptor.id) ? "install" : nil)
+		if let reason = reason {
+			pendingInstallEvents[descriptor.id] = reason
 		}
 
 		ensureInspectorStartsAttached()
@@ -264,6 +414,7 @@ public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessa
 		let hostView = WebViewHostView(frame: initialRect)
 
 		let webView = WKWebView(frame: initialRect, configuration: config)
+		webView.navigationDelegate = self
 		webView.autoresizingMask = [.width, .height]
 		if #available(macOS 12.0, *) {
 			webView.underPageBackgroundColor = .windowBackgroundColor
@@ -381,9 +532,13 @@ public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessa
 		extensionId: String,
 		portId: String,
 		name: String,
-		sender: [String: Any]
+		sender: [String: Any],
+		fromSafariClient: Bool = false
 	) {
-		guard let webView = backgroundWebViews[extensionId] else { return }
+		if fromSafariClient {
+			safariClientPorts.insert(portId)
+		}
+		guard let webView = getBackgroundWebView(for: extensionId) else { return }
 		let payload: [String: Any] = [
 			"portId": portId,
 			"name": name,
@@ -400,9 +555,10 @@ public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessa
 	public func dispatchPortMessage(
 		extensionId: String,
 		portId: String,
-		message: Any
+		message: Any,
+		to targetWebView: WKWebView? = nil
 	) {
-		guard let webView = backgroundWebViews[extensionId] else { return }
+		guard let webView = targetWebView ?? getBackgroundWebView(for: extensionId) else { return }
 		let payload: [String: Any] = [
 			"portId": portId,
 			"message": message,
@@ -417,9 +573,10 @@ public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessa
 
 	public func dispatchPortDisconnect(
 		extensionId: String,
-		portId: String
+		portId: String,
+		to targetWebView: WKWebView? = nil
 	) {
-		guard let webView = backgroundWebViews[extensionId] else { return }
+		guard let webView = targetWebView ?? getBackgroundWebView(for: extensionId) else { return }
 		let payload: [String: Any] = [
 			"portId": portId
 		]
@@ -539,30 +696,34 @@ public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessa
 
 		case "storage.get":
 			let keys = dict["keys"]
-			let result = ExtensionStorage.shared.get(extensionId: extId, keys: keys)
+			let area = dict["area"] as? String ?? "local"
+			let result = ExtensionStorage.shared.get(extensionId: extId, area: area, keys: keys)
 			respondToBridge(
 				to: callerWebView, extensionId: extId, requestId: requestId, result: result,
 				error: nil)
 
 		case "storage.set":
 			let items = dict["items"] as? [String: Any] ?? [:]
-			let changes = ExtensionStorage.shared.set(extensionId: extId, items: items)
-			dispatchStorageChanged(extensionId: extId, changes: changes, areaName: "local")
+			let area = dict["area"] as? String ?? "local"
+			let changes = ExtensionStorage.shared.set(extensionId: extId, area: area, items: items)
+			dispatchStorageChanged(extensionId: extId, changes: changes, areaName: area)
 			respondToBridge(
 				to: callerWebView, extensionId: extId, requestId: requestId,
 				result: ["status": "success"], error: nil)
 
 		case "storage.remove":
 			let keys = dict["keys"] as? [String] ?? []
-			let changes = ExtensionStorage.shared.remove(extensionId: extId, keys: keys)
-			dispatchStorageChanged(extensionId: extId, changes: changes, areaName: "local")
+			let area = dict["area"] as? String ?? "local"
+			let changes = ExtensionStorage.shared.remove(extensionId: extId, area: area, keys: keys)
+			dispatchStorageChanged(extensionId: extId, changes: changes, areaName: area)
 			respondToBridge(
 				to: callerWebView, extensionId: extId, requestId: requestId,
 				result: ["status": "success"], error: nil)
 
 		case "storage.clear":
-			let changes = ExtensionStorage.shared.clear(extensionId: extId)
-			dispatchStorageChanged(extensionId: extId, changes: changes, areaName: "local")
+			let area = dict["area"] as? String ?? "local"
+			let changes = ExtensionStorage.shared.clear(extensionId: extId, area: area)
+			dispatchStorageChanged(extensionId: extId, changes: changes, areaName: area)
 			respondToBridge(
 				to: callerWebView, extensionId: extId, requestId: requestId,
 				result: ["status": "success"], error: nil)
@@ -584,31 +745,94 @@ public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessa
 				to: callerWebView, extensionId: extId, requestId: requestId,
 				result: ["status": "success"], error: nil)
 
+		case "tabs.query":
+			let queryInfo = dict["queryInfo"] as? [String: Any]
+			let tabs = queryTabs(queryInfo: queryInfo)
+			respondToBridge(
+				to: callerWebView, extensionId: extId, requestId: requestId,
+				result: tabs, error: nil)
+
+		case "action.setBadgeText", "action.setBadgeBackgroundColor":
+			respondToBridge(
+				to: callerWebView, extensionId: extId, requestId: requestId,
+				result: ["status": "success"], error: nil)
+
 		case "runtime.portConnect":
 			let portId = dict["portId"] as? String ?? ""
 			let name = dict["name"] as? String ?? ""
+			let bgWebView = getBackgroundWebView(for: extId)
+			if let caller = callerWebView, caller !== bgWebView {
+				hostClientPortWebViews[portId] = caller
+			}
 			dispatchPortConnect(
 				extensionId: extId,
 				portId: portId,
 				name: name,
 				sender: ["id": extId]
 			)
+			respondToBridge(
+				to: callerWebView, extensionId: extId, requestId: requestId,
+				result: ["status": "success"], error: nil)
 
 		case "runtime.portPostMessage":
 			let portId = dict["portId"] as? String ?? ""
 			let messagePayload = dict["message"] ?? [:]
-			dispatchPortMessage(
-				extensionId: extId,
-				portId: portId,
-				message: messagePayload
-			)
+			let bgWebView = getBackgroundWebView(for: extId)
+			if callerWebView === bgWebView {
+				if let clientWebView = hostClientPortWebViews[portId] {
+					dispatchPortMessage(
+						extensionId: extId,
+						portId: portId,
+						message: messagePayload,
+						to: clientWebView
+					)
+				} else if safariClientPorts.contains(portId) {
+					recordPortEvent(
+						extensionId: extId,
+						portId: portId,
+						type: "message",
+						message: messagePayload
+					)
+				}
+			} else {
+				dispatchPortMessage(
+					extensionId: extId,
+					portId: portId,
+					message: messagePayload
+				)
+			}
+			respondToBridge(
+				to: callerWebView, extensionId: extId, requestId: requestId,
+				result: ["status": "success"], error: nil)
 
 		case "runtime.portDisconnect":
 			let portId = dict["portId"] as? String ?? ""
-			dispatchPortDisconnect(
-				extensionId: extId,
-				portId: portId
-			)
+			let bgWebView = getBackgroundWebView(for: extId)
+			if callerWebView === bgWebView {
+				if let clientWebView = hostClientPortWebViews.removeValue(forKey: portId) {
+					dispatchPortDisconnect(
+						extensionId: extId,
+						portId: portId,
+						to: clientWebView
+					)
+				} else if safariClientPorts.remove(portId) != nil {
+					recordPortEvent(
+						extensionId: extId,
+						portId: portId,
+						type: "disconnect"
+					)
+				}
+			} else {
+				hostClientPortWebViews.removeValue(forKey: portId)
+				safariClientPorts.remove(portId)
+				dispatchPortDisconnect(
+					extensionId: extId,
+					portId: portId
+				)
+			}
+			respondToBridge(
+				to: callerWebView, extensionId: extId, requestId: requestId,
+				result: ["status": "success"], error: nil)
 
 		default:
 			break
