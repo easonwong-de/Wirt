@@ -33,7 +33,7 @@
 
 .disconnectedStatusText {
 	color: light-dark(#1d1d1f, #f5f5f7);
-	font-weight: 700;
+	font-weight: 500;
 	font-size: 13px;
 }
 
@@ -42,25 +42,26 @@
 	flex-shrink: 0;
 	justify-content: center;
 	align-items: center;
-	opacity: 1;
-	transition: opacity 0.15s ease;
 	cursor: pointer;
 	margin: 0;
 	border: none;
-	background: transparent !important;
+	background: transparent;
 	padding: 0;
-	width: 18px;
-	height: 18px;
+	width: 24px;
+	height: 24px;
 	color: light-dark(#1d1d1f, #f5f5f7);
+	opacity: 0.6;
+	transition: opacity 0.12s ease;
 }
 
 .iconButton:hover {
-	opacity: 0.7;
-	background: transparent !important;
+	opacity: 1;
+	background: transparent;
 }
 
 .iconButton:active {
 	opacity: 0.4;
+	background: transparent;
 }
 
 .disconnectedInstruction {

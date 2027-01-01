@@ -3,9 +3,11 @@
 	flex-direction: column;
 	box-sizing: border-box;
 	background: transparent;
+	padding: 12px;
 	width: 320px;
 	min-height: 0;
 	color: light-dark(#1d1d1f, #f5f5f7);
+	font-weight: 500;
 	font-size: 13px;
 	font-family:
 		-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue",
@@ -17,8 +19,8 @@
 .extensionList {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
-	padding: 4px 8px 8px;
+	gap: 2px;
+	padding: 6px 0 0;
 	max-height: 420px;
 	overflow-y: auto;
 }
