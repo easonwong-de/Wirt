@@ -86,11 +86,7 @@ export const App: React.FC = () => {
 			type: "PORT_STREAM_UPDATE",
 			delta: 1,
 		});
-		setTimeout(() => port?.disconnect?.(), 80);
-	};
-
-	const handleOpenOptions = async () => {
-		await sendCounterMessage({ type: "OPEN_OPTIONS_PAGE" });
+		port?.disconnect?.();
 	};
 
 	const storageCount = storageState ? storageState.count : null;
@@ -128,7 +124,7 @@ export const App: React.FC = () => {
 							className={styles.linkBtn}
 							onClick={() => void handleDelta(1)}
 						>
-							+1
+							+1 (msg)
 						</button>
 						<button
 							type="button"
@@ -141,15 +137,6 @@ export const App: React.FC = () => {
 				</div>
 			</div>
 
-			<div className={styles.actions}>
-				<button
-					type="button"
-					className={styles.btn}
-					onClick={() => void handleOpenOptions()}
-				>
-					Open options page
-				</button>
-			</div>
 		</div>
 	);
 };

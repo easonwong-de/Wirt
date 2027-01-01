@@ -116,9 +116,3 @@
 .btn:active {
 	background: light-dark(#e5e5ea, #48484a);
 }
-
-.tabsStat {
-	font-size: 11px;
-	font-variant-numeric: tabular-nums;
-	color: light-dark(#86868b, #8e8e93);
-}

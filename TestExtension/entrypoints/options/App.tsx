@@ -13,14 +13,12 @@ import styles from "./App.module.css";
 export const App: React.FC = () => {
 	const [storageState, setStorageState] = useState<CounterState | null>(null);
 	const [cacheState, setCacheState] = useState<CounterState>(INITIAL_STATE);
-	const [tabsCount, setTabsCount] = useState<number | null>(null);
 
 	const refresh = useCallback(async () => {
-		const [res, tabRes] = await Promise.all([
+		const [stored, res] = await Promise.all([
+			readStoredState(),
 			sendCounterMessage({ type: "GET_COUNT" }),
-			sendCounterMessage({ type: "QUERY_TABS" }),
 		]);
-		const stored = await readStoredState();
 		setStorageState(stored);
 		if (res.status === "ok" && typeof res.count === "number") {
 			setCacheState({
@@ -30,10 +28,6 @@ export const App: React.FC = () => {
 			});
 		} else if (stored) {
 			setCacheState(stored);
-		}
-
-		if (typeof tabRes.tabsCount === "number") {
-			setTabsCount(tabRes.tabsCount);
 		}
 	}, []);
 
@@ -140,17 +134,12 @@ export const App: React.FC = () => {
 							className={styles.linkBtn}
 							onClick={() => void handleDelta(1)}
 						>
-							+1
+							+1 (msg)
 						</button>
 					</div>
 				</div>
 			</div>
 
-			{tabsCount !== null && (
-				<div className={styles.tabsStat}>
-					{tabsCount} open {tabsCount === 1 ? "tab" : "tabs"}
-				</div>
-			)}
 		</div>
 	);
 };

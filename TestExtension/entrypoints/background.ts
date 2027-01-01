@@ -92,6 +92,14 @@ export default defineBackground(() => {
 		await updateBadge(state.count);
 	})();
 
+	browser.runtime.onInstalled?.addListener?.(() => {
+		void (async () => {
+			const existing = await readStoredState();
+			const state = existing ?? (await setStoredState(0, "initial"));
+			await updateBadge(state.count);
+		})();
+	});
+
 	browser.runtime.onMessage.addListener(
 		(
 			message: CounterMessage | null | undefined,

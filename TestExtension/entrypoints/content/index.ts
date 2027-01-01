@@ -84,7 +84,7 @@ async function mountOverlay(): Promise<void> {
 	const cacheIncBtn = document.createElement("button");
 	cacheIncBtn.type = "button";
 	cacheIncBtn.className = "wirt-overlay-link-btn";
-	cacheIncBtn.textContent = "+1";
+	cacheIncBtn.textContent = "+1 (msg)";
 	cacheIncBtn.addEventListener("click", () => {
 		cacheState = {
 			count: cacheState.count + 1,
@@ -123,7 +123,7 @@ async function mountOverlay(): Promise<void> {
 				name: "content-counter-stream",
 			});
 			port?.postMessage?.({ type: "PORT_STREAM_UPDATE", delta: 1 });
-			setTimeout(() => port?.disconnect?.(), 80);
+			port?.disconnect?.();
 		} catch (err) {
 			console.warn("browser.runtime.connect error:", err);
 		}

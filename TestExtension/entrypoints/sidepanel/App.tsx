@@ -108,7 +108,7 @@ export const App: React.FC = () => {
 							className={styles.linkBtn}
 							onClick={() => void handleDelta(1)}
 						>
-							+1
+							+1 (msg)
 						</button>
 					</div>
 				</div>
