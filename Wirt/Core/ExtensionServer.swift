@@ -219,6 +219,7 @@ public final class ExtensionServer: @unchecked Sendable {
 			let messages = ExtensionInstaller.shared.loadLocaleMessages(in: baseDir, defaultLocale: nil)
 			let messagesData = (try? JSONSerialization.data(withJSONObject: messages)) ?? Data("{}".utf8)
 			let messagesJson = String(data: messagesData, encoding: .utf8) ?? "{}"
+			let manifestJson = ExtensionInstaller.shared.loadRawManifestJSON(in: baseDir)
 
 			content = ExtensionInstaller.shared.resolveI18nString(
 				content, messages: messages, extensionId: extId)
@@ -231,6 +232,7 @@ public final class ExtensionServer: @unchecked Sendable {
 				<script>
 				window.__HOST_EXTENSION_ID__ = '\(extId)';
 				window.__HOST_I18N_MESSAGES__ = \(messagesJson);
+				window.__HOST_MANIFEST__ = \(manifestJson);
 				</script>
 				<script src="/\(sessionToken)/__wirt__/chromeShim.js"></script>
 				"""

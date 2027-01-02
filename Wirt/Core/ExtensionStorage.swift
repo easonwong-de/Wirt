@@ -9,6 +9,7 @@ public final class ExtensionStorage: Sendable {
 	private let queue = DispatchQueue(
 		label: "\(HostXPC.serviceName).ExtensionStorage", attributes: .concurrent)
 
+	private var sessionStores: [String: [String: Any]] = [:]
 	private var revisions: [String: Int] = [:]
 	private var changeHistory:
 		[String: [(revision: Int, areaName: String, changes: [String: [String: Any]])]] = [:]
@@ -167,8 +168,19 @@ public final class ExtensionStorage: Sendable {
 		}
 	}
 
+	public func getBytesInUse(extensionId: String, area: String = "local", keys: Any?) -> Int {
+		let data = get(extensionId: extensionId, area: area, keys: keys)
+		guard JSONSerialization.isValidJSONObject(data),
+			let json = try? JSONSerialization.data(withJSONObject: data)
+		else {
+			return 0
+		}
+		return json.count
+	}
+
 	public func deleteStorage(for extensionId: String) {
 		queue.async(flags: .barrier) {
+			self.sessionStores.removeValue(forKey: extensionId.lowercased())
 			try? FileManager.default.removeItem(at: self.fileURL(for: extensionId, area: "local"))
 			try? FileManager.default.removeItem(at: self.fileURL(for: extensionId, area: "sync"))
 		}
@@ -181,6 +193,12 @@ public final class ExtensionStorage: Sendable {
 	}
 
 	private func loadStore(for extensionId: String, area: String = "local") -> [String: Any] {
+		if area == "managed" {
+			return [:]
+		}
+		if area == "session" {
+			return sessionStores[extensionId.lowercased()] ?? [:]
+		}
 		let url = fileURL(for: extensionId, area: area)
 		guard let data = try? Data(contentsOf: url),
 			let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
@@ -193,6 +211,13 @@ public final class ExtensionStorage: Sendable {
 	private func persistStore(
 		_ store: [String: Any], for extensionId: String, area: String = "local"
 	) {
+		if area == "managed" {
+			return
+		}
+		if area == "session" {
+			sessionStores[extensionId.lowercased()] = store
+			return
+		}
 		let url = fileURL(for: extensionId, area: area)
 		guard JSONSerialization.isValidJSONObject(store),
 			let data = try? JSONSerialization.data(withJSONObject: store, options: [.prettyPrinted])

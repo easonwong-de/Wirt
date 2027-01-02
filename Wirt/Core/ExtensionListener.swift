@@ -160,6 +160,14 @@ public final class ExtensionListener: NSObject, NSXPCListenerDelegate, HostXPCPr
 			dispatchStorageChanges(changes, for: extId, areaName: area)
 			reply(["status": "success"])
 
+		case "STORAGE_GET_BYTES_IN_USE":
+			let extId = message["extensionId"] as? String ?? ""
+			let area = message["area"] as? String ?? "local"
+			let keys = message["keys"]
+			let bytes = ExtensionStorage.shared.getBytesInUse(
+				extensionId: extId, area: area, keys: keys)
+			reply(["status": "success", "bytes": bytes])
+
 		case "STORAGE_GET_CHANGES":
 			let extId = message["extensionId"] as? String ?? ""
 			let sinceRevision = message["sinceRevision"] as? Int

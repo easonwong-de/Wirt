@@ -160,6 +160,27 @@ public final class ExtensionInstaller: Sendable {
 		return try parseManifest(in: targetDir, fallbackId: canonicalId)
 	}
 
+	public func loadRawManifestJSON(in directory: URL) -> String {
+		let manifestURL = directory.appendingPathComponent("manifest.json")
+		guard let data = try? Data(contentsOf: manifestURL),
+			(try? JSONSerialization.jsonObject(with: data)) is [String: Any],
+			let json = String(data: data, encoding: .utf8)
+		else {
+			return "{}"
+		}
+		return json
+	}
+
+	public func loadRawManifestDict(in directory: URL) -> [String: Any] {
+		let manifestURL = directory.appendingPathComponent("manifest.json")
+		guard let data = try? Data(contentsOf: manifestURL),
+			let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+		else {
+			return [:]
+		}
+		return dict
+	}
+
 	public func uninstall(extensionId: String) throws {
 		let canonicalId = sanitizeIdentifier(extensionId)
 		let directDir = storageDirectory.appendingPathComponent(canonicalId, isDirectory: true)

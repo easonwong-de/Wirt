@@ -117,6 +117,7 @@ struct OptionsWebViewRepresentable: NSViewRepresentable {
 		let messagesData =
 			(try? JSONSerialization.data(withJSONObject: messages)) ?? Data("{}".utf8)
 		let messagesJson = String(data: messagesData, encoding: .utf8) ?? "{}"
+		let manifestJson = ExtensionInstaller.shared.loadRawManifestJSON(in: dir)
 
 		let shimURL = Bundle.main.url(
 			forResource: "chromeShim", withExtension: "js", subdirectory: "shim")
@@ -124,6 +125,7 @@ struct OptionsWebViewRepresentable: NSViewRepresentable {
 			let initScript = """
 				window.__HOST_EXTENSION_ID__ = '\(extensionId)';
 				window.__HOST_I18N_MESSAGES__ = \(messagesJson);
+				window.__HOST_MANIFEST__ = \(manifestJson);
 				\(shimCode)
 				"""
 			let userScript = WKUserScript(

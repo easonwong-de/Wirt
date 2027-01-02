@@ -396,6 +396,7 @@ public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessa
 		let messagesData =
 			(try? JSONSerialization.data(withJSONObject: messages)) ?? Data("{}".utf8)
 		let messagesJson = String(data: messagesData, encoding: .utf8) ?? "{}"
+		let manifestJson = ExtensionInstaller.shared.loadRawManifestJSON(in: directory)
 
 		let shimURL = Bundle.main.url(
 			forResource: "chromeShim", withExtension: "js", subdirectory: "shim")
@@ -403,6 +404,7 @@ public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessa
 			let initScript = """
 				window.__HOST_EXTENSION_ID__ = '\(descriptor.id)';
 				window.__HOST_I18N_MESSAGES__ = \(messagesJson);
+				window.__HOST_MANIFEST__ = \(manifestJson);
 				\(shimCode)
 				"""
 			let userScript = WKUserScript(
@@ -728,6 +730,15 @@ public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessa
 				to: callerWebView, extensionId: extId, requestId: requestId,
 				result: ["status": "success"], error: nil)
 
+		case "storage.getBytesInUse":
+			let area = dict["area"] as? String ?? "local"
+			let keys = dict["keys"]
+			let bytes = ExtensionStorage.shared.getBytesInUse(
+				extensionId: extId, area: area, keys: keys)
+			respondToBridge(
+				to: callerWebView, extensionId: extId, requestId: requestId,
+				result: bytes, error: nil)
+
 		case "console.log":
 			let levelStr = dict["level"] as? String ?? "log"
 			let level = ConsoleLogEntry.LogLevel(rawValue: levelStr) ?? .log
@@ -752,7 +763,32 @@ public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessa
 				to: callerWebView, extensionId: extId, requestId: requestId,
 				result: tabs, error: nil)
 
-		case "action.setBadgeText", "action.setBadgeBackgroundColor":
+		case "tabs.get":
+			let tabId = dict["tabId"] as? Int
+			let found = cachedTabs.first(where: { ($0["id"] as? Int) == tabId })
+			respondToBridge(
+				to: callerWebView, extensionId: extId, requestId: requestId,
+				result: found, error: nil)
+
+		case "tabs.getCurrent":
+			let found = cachedTabs.first(where: { ($0["active"] as? Bool) == true })
+			respondToBridge(
+				to: callerWebView, extensionId: extId, requestId: requestId,
+				result: found, error: nil)
+
+		case "action.setBadgeText", "action.setBadgeBackgroundColor", "action.setBadgeTextColor",
+			"action.setTitle", "action.setIcon", "action.setPopup", "action.enable",
+			"action.disable":
+			respondToBridge(
+				to: callerWebView, extensionId: extId, requestId: requestId,
+				result: ["status": "success"], error: nil)
+
+		case "runtime.reload":
+			if let ext = AppState.shared.installedExtensions.first(where: {
+				$0.id.lowercased() == extId.lowercased()
+			}) {
+				AppState.shared.reloadExtension(id: ext.id)
+			}
 			respondToBridge(
 				to: callerWebView, extensionId: extId, requestId: requestId,
 				result: ["status": "success"], error: nil)
@@ -850,11 +886,25 @@ public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessa
 			let webView = targetWebView ?? getBackgroundWebView(for: extensionId)
 		else { return }
 		var resJson = "null"
-		if let result = result, JSONSerialization.isValidJSONObject(result),
-			let data = try? JSONSerialization.data(withJSONObject: result),
-			let str = String(data: data, encoding: .utf8)
-		{
-			resJson = str
+		if let result = result {
+			if let num = result as? NSNumber {
+				if CFGetTypeID(num) == CFBooleanGetTypeID() {
+					resJson = num.boolValue ? "true" : "false"
+				} else {
+					resJson = num.stringValue
+				}
+			} else if let str = result as? String,
+				let data = try? JSONSerialization.data(withJSONObject: [str]),
+				let arrJson = String(data: data, encoding: .utf8),
+				arrJson.count >= 2
+			{
+				resJson = String(arrJson.dropFirst().dropLast())
+			} else if JSONSerialization.isValidJSONObject(result),
+				let data = try? JSONSerialization.data(withJSONObject: result),
+				let str = String(data: data, encoding: .utf8)
+			{
+				resJson = str
+			}
 		}
 		let errJson = error != nil ? "\"\(error!)\"" : "null"
 		let script =
@@ -912,10 +962,13 @@ public final class ExtensionRuntime: NSObject, WKURLSchemeHandler, WKScriptMessa
 			}
 
 			if !scripts.isEmpty || !styles.isEmpty {
+				let rawManifest = ExtensionInstaller.shared.loadRawManifestDict(in: item)
 				matchingExtensions.append([
 					"id": desc.id,
 					"scripts": scripts,
 					"styles": styles,
+					"manifest": rawManifest,
+					"messages": messages,
 				])
 			}
 		}
