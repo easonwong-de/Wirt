@@ -56,6 +56,8 @@ export async function initialiseMatchingScripts(): Promise<void> {
 							scriptItem.code,
 							ext.id,
 							scriptItem.path,
+							ext.manifest,
+							ext.messages,
 						);
 					});
 				}

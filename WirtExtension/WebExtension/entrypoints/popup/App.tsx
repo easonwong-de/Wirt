@@ -25,13 +25,14 @@ interface PopupBridgeRequest {
 	readonly extensionId?: string;
 	readonly requestId: string;
 	readonly payload?: unknown;
-	readonly area?: "local" | "sync";
+	readonly area?: "local" | "sync" | "session" | "managed";
 	readonly keys?: unknown;
 	readonly items?: Record<string, unknown>;
 	readonly portId?: string;
 	readonly name?: string;
 	readonly message?: unknown;
 	readonly queryInfo?: Record<string, unknown>;
+	readonly tabId?: number;
 }
 
 function isPopupBridgeRequest(data: unknown): data is PopupBridgeRequest {
@@ -118,6 +119,7 @@ export const App: React.FC = () => {
 				name,
 				message,
 				queryInfo,
+				tabId,
 			} = event.data;
 
 			const reply = (result: unknown, error?: string) => {
@@ -145,12 +147,30 @@ export const App: React.FC = () => {
 						{
 							readonly type: "STORAGE_GET";
 							readonly extensionId?: string;
-							readonly area?: "local" | "sync";
+							readonly area?:
+								"local" | "sync" | "session" | "managed";
 							readonly keys?: unknown;
 						},
 						{ readonly data?: unknown } | undefined
 					>({ type: "STORAGE_GET", extensionId, area, keys });
 					reply(res?.data ?? {});
+				} else if (api === "storage.getBytesInUse") {
+					const res = await browser.runtime.sendMessage<
+						{
+							readonly type: "STORAGE_GET_BYTES_IN_USE";
+							readonly extensionId?: string;
+							readonly area?:
+								"local" | "sync" | "session" | "managed";
+							readonly keys?: unknown;
+						},
+						{ readonly bytes?: number } | undefined
+					>({
+						type: "STORAGE_GET_BYTES_IN_USE",
+						extensionId,
+						area,
+						keys,
+					});
+					reply(res?.bytes ?? 0);
 				} else if (api === "storage.set") {
 					await browser.runtime.sendMessage({
 						type: "STORAGE_SET",
@@ -237,9 +257,30 @@ export const App: React.FC = () => {
 				} else if (api === "tabs.query") {
 					const tabs = await browser.tabs.query(queryInfo ?? {});
 					reply(tabs);
+				} else if (api === "tabs.get") {
+					if (typeof tabId === "number") {
+						const tab = await browser.tabs.get(tabId);
+						reply(tab);
+					} else {
+						reply(undefined);
+					}
+				} else if (api === "tabs.getCurrent") {
+					const tabs = await browser.tabs.query({
+						active: true,
+						currentWindow: true,
+					});
+					reply(tabs[0]);
+				} else if (api === "runtime.reload") {
+					reply({ status: "success" });
 				} else if (
 					api === "action.setBadgeText" ||
-					api === "action.setBadgeBackgroundColor"
+					api === "action.setBadgeBackgroundColor" ||
+					api === "action.setBadgeTextColor" ||
+					api === "action.setTitle" ||
+					api === "action.setIcon" ||
+					api === "action.setPopup" ||
+					api === "action.enable" ||
+					api === "action.disable"
 				) {
 					reply({ status: "success" });
 				} else {

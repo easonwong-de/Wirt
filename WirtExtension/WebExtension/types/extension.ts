@@ -30,6 +30,8 @@ export interface MatchingExtension {
 	readonly id: string;
 	readonly styles?: readonly string[];
 	readonly scripts?: readonly MatchingScriptItem[];
+	readonly manifest?: Record<string, unknown>;
+	readonly messages?: Record<string, string>;
 }
 
 export interface NativeInstalledExtensionsReply {
@@ -101,6 +103,7 @@ export interface NativeGenericReply {
 	readonly revision?: number;
 	readonly events?: readonly StorageChangeEvent[] | readonly PortEvent[];
 	readonly seq?: number;
+	readonly bytes?: number;
 }
 
 export type NativeResponse =
@@ -159,25 +162,31 @@ export type RuntimeMessage =
 	| {
 			readonly type: "STORAGE_GET";
 			readonly extensionId: string;
-			readonly area?: "local" | "sync";
+			readonly area?: "local" | "sync" | "session" | "managed";
 			readonly keys?: unknown;
 	  }
 	| {
 			readonly type: "STORAGE_SET";
 			readonly extensionId: string;
-			readonly area?: "local" | "sync";
+			readonly area?: "local" | "sync" | "session" | "managed";
 			readonly items: Record<string, unknown>;
 	  }
 	| {
 			readonly type: "STORAGE_REMOVE";
 			readonly extensionId: string;
-			readonly area?: "local" | "sync";
+			readonly area?: "local" | "sync" | "session" | "managed";
 			readonly keys: readonly string[] | string;
 	  }
 	| {
 			readonly type: "STORAGE_CLEAR";
 			readonly extensionId: string;
-			readonly area?: "local" | "sync";
+			readonly area?: "local" | "sync" | "session" | "managed";
+	  }
+	| {
+			readonly type: "STORAGE_GET_BYTES_IN_USE";
+			readonly extensionId: string;
+			readonly area?: "local" | "sync" | "session" | "managed";
+			readonly keys?: unknown;
 	  }
 	| {
 			readonly type: "STORAGE_GET_CHANGES";

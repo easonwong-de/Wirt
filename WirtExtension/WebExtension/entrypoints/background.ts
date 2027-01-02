@@ -81,25 +81,31 @@ type NativeEnvelope =
 	| {
 			readonly type: "STORAGE_GET";
 			readonly extensionId: string;
-			readonly area?: "local" | "sync";
+			readonly area?: "local" | "sync" | "session" | "managed";
 			readonly keys?: unknown;
 	  }
 	| {
 			readonly type: "STORAGE_SET";
 			readonly extensionId: string;
-			readonly area?: "local" | "sync";
+			readonly area?: "local" | "sync" | "session" | "managed";
 			readonly items: Record<string, unknown>;
 	  }
 	| {
 			readonly type: "STORAGE_REMOVE";
 			readonly extensionId: string;
-			readonly area?: "local" | "sync";
+			readonly area?: "local" | "sync" | "session" | "managed";
 			readonly keys: readonly string[];
 	  }
 	| {
 			readonly type: "STORAGE_CLEAR";
 			readonly extensionId: string;
-			readonly area?: "local" | "sync";
+			readonly area?: "local" | "sync" | "session" | "managed";
+	  }
+	| {
+			readonly type: "STORAGE_GET_BYTES_IN_USE";
+			readonly extensionId: string;
+			readonly area?: "local" | "sync" | "session" | "managed";
+			readonly keys?: unknown;
 	  }
 	| {
 			readonly type: "STORAGE_GET_CHANGES";
@@ -456,6 +462,23 @@ export default defineBackground(() => {
 							err instanceof Error ? err.message : String(err);
 						logError("Error in STORAGE_CLEAR:", message);
 						sendResponse({ error: message });
+					});
+				return true;
+			}
+
+			if (request.type === "STORAGE_GET_BYTES_IN_USE") {
+				sendNativeEnvelope<NativeGenericReply>({
+					type: "STORAGE_GET_BYTES_IN_USE",
+					extensionId: request.extensionId,
+					area: request.area,
+					keys: request.keys,
+				})
+					.then((res) => sendResponse(res))
+					.catch((err: Error | string) => {
+						const message =
+							err instanceof Error ? err.message : String(err);
+						logError("Error in STORAGE_GET_BYTES_IN_USE:", message);
+						sendResponse({ error: message, bytes: 0 });
 					});
 				return true;
 			}
